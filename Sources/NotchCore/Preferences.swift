@@ -41,6 +41,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
 
     /// When off, the island opens only with a click.
     public var opensOnHover: Bool { didSet { save(opensOnHover, "opensOnHover") } }
+    /// Two fingers on the closed island change the song.
+    public var swipesSongs: Bool { didSet { save(swipesSongs, "swipesSongs") } }
     public var pausedMusic: PausedMusic { didSet { save(pausedMusic.rawValue, "pausedMusic") } }
     public var showsOnAllDisplays: Bool { didSet { save(showsOnAllDisplays, "showsOnAllDisplays") } }
     public var hidesInFullscreen: Bool { didSet { save(hidesInFullscreen, "hidesInFullscreen") } }
@@ -55,6 +57,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
     /// Pages of the open island.
     public var showsUsage: Bool { didSet { save(showsUsage, "showsUsage") } }
     public var showsMac: Bool { didSet { save(showsMac, "showsMac") } }
+    public var showsTray: Bool { didSet { save(showsTray, "showsTray") } }
+    public var showsRecorder: Bool { didSet { save(showsRecorder, "showsRecorder") } }
 
     public var noticesPower: Bool { didSet { save(noticesPower, "noticesPower") } }
     public var noticesHeadphones: Bool { didSet { save(noticesHeadphones, "noticesHeadphones") } }
@@ -81,6 +85,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         haptics = choice("haptics", .light)
         roundsScreenCorners = flag("roundsScreenCorners", false)
         opensOnHover = flag("opensOnHover", true)
+        swipesSongs = flag("swipesSongs", true)
         pausedMusic = choice("pausedMusic", .tenSeconds)
         showsOnAllDisplays = flag("showsOnAllDisplays", true)
         hidesInFullscreen = flag("hidesInFullscreen", true)
@@ -90,6 +95,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         showsBalls = flag("showsBalls", true)
         showsUsage = flag("showsUsage", true)
         showsMac = flag("showsMac", true)
+        showsTray = flag("showsTray", true)
+        showsRecorder = flag("showsRecorder", true)
         noticesPower = flag("noticesPower", true)
         noticesHeadphones = flag("noticesHeadphones", true)
         noticesVolume = flag("noticesVolume", true)
@@ -107,6 +114,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         haptics = .light
         roundsScreenCorners = false
         opensOnHover = true
+        swipesSongs = true
         pausedMusic = .tenSeconds
         showsOnAllDisplays = true
         hidesInFullscreen = true
@@ -116,6 +124,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         showsBalls = true
         showsUsage = true
         showsMac = true
+        showsTray = true
+        showsRecorder = true
         noticesPower = true
         noticesHeadphones = true
         noticesVolume = true

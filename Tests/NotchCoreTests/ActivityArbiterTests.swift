@@ -37,3 +37,10 @@ private func agent(_ id: String, _ phase: AgentSession.Phase, since: TimeInterva
     #expect(timer("a", .running(endsAt: now + 30)).fraction(at: now) == 0.5)
     #expect(timer("a", .paused(remaining: 90)).fraction(at: now) == 1)
 }
+
+@Test func recordingStaysInSight() {
+    #expect(ActivityArbiter.ranking(hasMusic: true, timers: [timer("a", .running(endsAt: now + 30))],
+                                    agents: [agent("x", .needsInput)], isRecording: true).first == .recording)
+    #expect(ActivityArbiter.ranking(hasMusic: false, timers: [timer("a", .finished(at: now))], agents: [], isRecording: true)
+        == [.timer, .recording])
+}

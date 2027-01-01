@@ -4,6 +4,9 @@ public enum IslandEvent: Equatable, Sendable {
     case pointerEntered, pointerExited, hoverElapsed, collapseElapsed, clicked
     /// A ball was clicked. The pointer may be outside the opened island.
     case ballClicked
+    /// Two fingers rest on the closed island. It must not open under them.
+    case swipeBegan
+    case swipeEnded(changedSong: Bool)
     case interactionBegan
     case interactionEnded(pointerInside: Bool)
 }
@@ -15,9 +18,11 @@ public enum IslandEffect: Equatable, Sendable {
 /// Decides when the island opens and closes. The caller owns the timers and runs the returned effect.
 /// Timer events that arrive late are ignored, so cancelling a timer never has to win a race.
 public struct IslandState: Equatable, Sendable {
-    public enum Phase: Sendable { case closed, hovering, expanded, collapsing }
+    public enum Phase: Sendable { case closed, hovering, held, expanded, collapsing }
 
     public static let hoverDelay: TimeInterval = 0.15
+    /// Leaves time to put two fingers down on an island that can be swiped.
+    public static let swipeableHoverDelay: TimeInterval = 0.35
     public static let collapseDelay: TimeInterval = 0.25
     /// Time to reach an island that opened away from the pointer.
     public static let graceDelay: TimeInterval = 3
@@ -37,7 +42,13 @@ public struct IslandState: Equatable, Sendable {
         case (.pointerEntered, .collapsing):
             phase = .expanded
             return .cancelTimers
-        case (.pointerExited, .hovering):
+        case (.swipeBegan, .hovering):
+            phase = .held
+            return .cancelTimers
+        case (.swipeEnded(changedSong: false), .held):
+            phase = .hovering
+            return .startHoverTimer
+        case (.pointerExited, .hovering), (.pointerExited, .held):
             phase = .closed
             return .cancelTimers
         case (.pointerExited, .expanded) where !isInteracting:
@@ -49,10 +60,10 @@ public struct IslandState: Equatable, Sendable {
         case (.collapseElapsed, .collapsing):
             phase = .closed
             return .none
-        case (.clicked, .closed), (.clicked, .hovering), (.clicked, .collapsing):
+        case (.clicked, .closed), (.clicked, .hovering), (.clicked, .held), (.clicked, .collapsing):
             phase = .expanded
             return .cancelTimers
-        case (.ballClicked, .closed), (.ballClicked, .hovering):
+        case (.ballClicked, .closed), (.ballClicked, .hovering), (.ballClicked, .held):
             phase = .collapsing
             return .startGraceTimer
         case (.interactionBegan, .expanded):

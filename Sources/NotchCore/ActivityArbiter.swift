@@ -2,7 +2,7 @@ import Foundation
 
 /// Something that can own the closed island, or sit beside it in a ball.
 public enum LiveActivity: Hashable, Sendable {
-    case music, timer, agent
+    case music, timer, agent, recording
 }
 
 public enum ActivityArbiter {
@@ -11,11 +11,12 @@ public enum ActivityArbiter {
     }
 
     /// Everything worth showing, most important first. The first owns the island, the next ones get balls.
-    public static func ranking(hasMusic: Bool, timers: [ClockTimer], agents: [AgentSession]) -> [LiveActivity] {
+    public static func ranking(hasMusic: Bool, timers: [ClockTimer], agents: [AgentSession], isRecording: Bool = false) -> [LiveActivity] {
         var ranked: [(activity: LiveActivity, priority: Int)] = []
         if hasMusic { ranked.append((.music, 50)) }
         if let priority = timers.map(priority).max() { ranked.append((.timer, priority)) }
         if let priority = agents.map(priority).max() { ranked.append((.agent, priority)) }
+        if isRecording { ranked.append((.recording, 85)) }
         return ranked.sorted { $0.priority > $1.priority }.map(\.activity)
     }
 

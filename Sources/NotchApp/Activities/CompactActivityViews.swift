@@ -126,7 +126,7 @@ extension AgentSession {
 }
 
 /// Content at the outer ends, with an empty middle that a physical notch may hide.
-private struct ActivityWings<Left: View, Right: View>: View {
+struct ActivityWings<Left: View, Right: View>: View {
     let wingWidth: CGFloat
     @ViewBuilder let left: Left
     @ViewBuilder let right: Right
@@ -142,7 +142,7 @@ private struct ActivityWings<Left: View, Right: View>: View {
     }
 }
 
-private struct WingText: View {
+struct WingText: View {
     let text: String
     let color: Color
 
