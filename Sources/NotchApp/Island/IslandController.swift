@@ -16,13 +16,14 @@ import SwiftUI
     private var isClosed = false
     /// Set by a click on a ball, for the next time the island opens.
     private var requestedPage: IslandPage?
-    private(set) var isHidden = false
+    /// A fullscreen app is showing, without the island.
+    private var isAway = false
 
     init(screen: NSScreen, source: any NowPlayingSource, system: SystemServices, music: MusicPresence) {
         self.source = source
         self.music = music
         self.system = system
-        geometry = IslandGeometry(screen: ScreenMetrics(screen))
+        geometry = IslandGeometry(screen: ScreenMetrics(screen), drawnWidth: system.preferences.width.points)
         panel = IslandPanel(frame: geometry.panelFrame)
         pointer = PointerTracker(panel: panel)
 
@@ -48,6 +49,7 @@ import SwiftUI
         model.onInteractionChange = { [weak self] in self?.interactionChanged($0) }
 
         observe()
+        panel.showsInFullscreen = !system.preferences.hidesInFullscreen
         panel.orderFrontRegardless()
         pointer.start()
     }
@@ -61,25 +63,29 @@ import SwiftUI
         panel.close()
     }
 
-    func setHidden(_ hidden: Bool) {
-        guard !isClosed, hidden != isHidden else { return }
-        isHidden = hidden
-        if hidden {
+    /// The pointer must not open an island that is not there.
+    func spaceChanged() {
+        guard !isClosed else { return }
+        let isAway = !panel.isInCurrentSpace
+        defer { pointer.evaluate() }
+        guard isAway != self.isAway else { return }
+        self.isAway = isAway
+        if isAway {
             reset()
             updatePresentation()
-            panel.orderOut(nil)
         } else {
-            panel.orderFrontRegardless()
             pointer.start()
         }
     }
 
     /// Puts the panel back in place and catches up with a pointer that moved unseen, such as during sleep.
     func refresh() {
-        guard !isClosed, !isHidden else { return }
+        guard !isClosed else { return }
+        let showsInFullscreen = !system.preferences.hidesInFullscreen
+        if panel.showsInFullscreen != showsInFullscreen { panel.showsInFullscreen = showsInFullscreen }
         if panel.frame != geometry.panelFrame { panel.setFrame(geometry.panelFrame, display: true) }
         panel.orderFrontRegardless()
-        pointer.evaluate()
+        spaceChanged()
     }
 
     private func reset() {

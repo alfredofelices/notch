@@ -161,6 +161,14 @@ private struct SettingsView: View {
             Toggle(isOn: $preferences.showsBalls) {
                 RowTitle("Balls beside the island", "Show extra activities when more than one is running.")
             }
+            Divider()
+            Toggle(isOn: $preferences.showsUsage) {
+                RowTitle("Token usage", "A page with the tokens of Claude Code and Codex this week, from their files on this Mac.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.showsMac) {
+                RowTitle("This Mac", "A page with processor, memory and disk.")
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AgentKind: Equatable, Hashable, Sendable {
+public enum AgentKind: CaseIterable, Hashable, Sendable {
     case claudeCode, codex
 
     public var name: String {

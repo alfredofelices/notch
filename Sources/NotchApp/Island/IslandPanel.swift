@@ -13,7 +13,6 @@ final class IslandPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         animationBehavior = .none
         isMovable = false
         isReleasedWhenClosed = false
@@ -21,6 +20,20 @@ final class IslandPanel: NSPanel {
         canHide = false
         acceptsMouseMovedEvents = true
         ignoresMouseEvents = true
+    }
+
+    /// With `fullScreenNone` the window belongs to the desktops only, and macOS slides it in and out with them.
+    /// Hiding it from here instead would always come too early or too late.
+    var showsInFullscreen = true {
+        didSet {
+            collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, showsInFullscreen ? .fullScreenAuxiliary : .fullScreenNone]
+        }
+    }
+
+    /// Whether the space on screen has this window.
+    var isInCurrentSpace: Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(windowNumber)) as? [[String: Any]]
+        return info?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
     }
 
     override var canBecomeKey: Bool { false }

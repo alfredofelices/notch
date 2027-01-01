@@ -9,6 +9,8 @@ import Observation
     let power: PowerMonitor
     let timers = ClockTimerMonitor()
     let agents: AgentMonitor
+    let usage = UsageMonitor()
+    let mac = MacMonitor()
     private let volume: VolumeMonitor
     private let brightness: BrightnessMonitor
     private let headphones: HeadphoneMonitor
@@ -35,16 +37,17 @@ import Observation
     /// What is switched off is not read either.
     private func followPreferences() {
         guard isRunning else { return }
-        let (showsTimers, showsAgents) = withObservationTracking {
+        let (showsTimers, showsAgents, showsUsage) = withObservationTracking {
             _ = (preferences.noticesPower, preferences.noticesHeadphones, preferences.noticesVolume,
                  preferences.noticesBrightness, preferences.noticesAgents)
-            return (preferences.showsTimers, preferences.showsAgents)
+            return (preferences.showsTimers, preferences.showsAgents, preferences.showsUsage)
         } onChange: { [weak self] in
             Task { @MainActor in self?.followPreferences() }
         }
         notices.clearIfUnwanted()
         showsTimers ? timers.start() : timers.stop()
         showsAgents ? agents.start() : agents.stop()
+        if !showsUsage { usage.forget() }
     }
 
     func stop() {

@@ -6,7 +6,8 @@ final class TranscriptLines {
     private var partial = Data()
     private var skipping = false
 
-    func feed(_ chunk: Data, consume: (Record) -> Void) {
+    /// Lines without `marker`, when given, are dropped before they are parsed.
+    func feed(_ chunk: Data, where marker: Data? = nil, consume: (Record) -> Void) {
         var rest = chunk[...]
         while !rest.isEmpty {
             let end = rest.startIndex + rest.withUnsafeBytes { bytes in
@@ -17,7 +18,7 @@ final class TranscriptLines {
             if partial.count + end - rest.startIndex > 1_048_576 { skipping = true }
             if !skipping { partial.append(rest[..<end]) }
             guard end < rest.endIndex else { return }
-            if !skipping, let row = try? JSONSerialization.jsonObject(with: partial) as? Record {
+            if !skipping, marker.map({ partial.range(of: $0) != nil }) ?? true, let row = try? JSONSerialization.jsonObject(with: partial) as? Record {
                 consume(row)
             }
             partial.removeAll(keepingCapacity: true)

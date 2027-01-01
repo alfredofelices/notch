@@ -34,7 +34,8 @@ public struct IslandGeometry: Equatable, Sendable {
     public let panelFrame: CGRect
     private let screenFrame: CGRect
 
-    public init(screen: ScreenMetrics) {
+    /// `drawnWidth` is the width of the idle island on a display without a notch.
+    public init(screen: ScreenMetrics, drawnWidth: CGFloat = 180) {
         screenFrame = screen.frame
         if screen.safeAreaTop > 0, let left = screen.auxLeftWidth, let right = screen.auxRightWidth {
             hasPhysicalNotch = true
@@ -42,7 +43,7 @@ public struct IslandGeometry: Equatable, Sendable {
         } else {
             hasPhysicalNotch = false
             let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-            idleSize = CGSize(width: 180, height: menuBar < 20 ? 30 : menuBar)
+            idleSize = CGSize(width: drawnWidth, height: menuBar < 20 ? 30 : menuBar)
         }
         compactSize = CGSize(width: idleSize.width + 2 * idleSize.height, height: idleSize.height)
         wideCompactSize = CGSize(width: idleSize.width + 2 * Self.wideWingWidth, height: idleSize.height)

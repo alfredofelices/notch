@@ -149,6 +149,7 @@ struct IslandView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: pages) { if !pages.contains(model.page) { model.page = pages[0] } }
+        .task(id: current) { await follow(current) }
         .onChange(of: current, initial: true) { if current == .status { system.weather.refreshIfStale() } }
         .overlay(alignment: .bottom) {
             if pages.count > 1 { PageDots(pages: pages, current: current) { model.page = $0 } }
@@ -160,7 +161,29 @@ struct IslandView: View {
         case .player: player
         case .timers: TimerPageView(timers: system.timers.timers, topInset: topInset) { Self.openClock() }
         case .agents: AgentPageView(sessions: system.agents.sessions, topInset: topInset) { system.agents.openHost(of: $0) }
+        case .usage: UsagePageView(week: system.usage.week, topInset: topInset)
+        case .mac: MacPageView(processor: system.mac.processor, memory: system.mac.memory, disk: system.mac.disk, topInset: topInset)
         case .status: status
+        }
+    }
+
+    /// Measures only what is on screen, and for as long as it is.
+    private func follow(_ page: IslandPage) async {
+        switch page {
+        case .usage:
+            while !Task.isCancelled {
+                await system.usage.refresh()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        case .mac:
+            system.mac.forgetProcessor()
+            system.mac.refresh()
+            try? await Task.sleep(for: .milliseconds(400))
+            while !Task.isCancelled {
+                system.mac.refresh()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        default: break
         }
     }
 
@@ -206,6 +229,8 @@ private struct PageDots: View {
         case .player: "Player"
         case .timers: "Timers"
         case .agents: "Coding assistants"
+        case .usage: "Token usage"
+        case .mac: "This Mac"
         case .status: "Weather and battery"
         }
         return Button {

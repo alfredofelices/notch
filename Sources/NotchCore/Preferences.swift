@@ -20,6 +20,19 @@ public enum PausedMusic: String, CaseIterable, Sendable {
     }
 }
 
+/// The idle island on a display without a notch. A narrow one leaves more room for menus.
+public enum IslandWidth: String, CaseIterable, Sendable {
+    case narrow, medium, wide
+
+    public var points: CGFloat {
+        switch self {
+        case .narrow: 100
+        case .medium: 140
+        case .wide: 180
+        }
+    }
+}
+
 /// Everything the user can change, saved as it changes. Anything unreadable falls back to its default.
 @MainActor @Observable public final class Preferences {
     public var look: IslandLook { didSet { save(look.rawValue, "look") } }
@@ -32,10 +45,16 @@ public enum PausedMusic: String, CaseIterable, Sendable {
     public var showsOnAllDisplays: Bool { didSet { save(showsOnAllDisplays, "showsOnAllDisplays") } }
     public var hidesInFullscreen: Bool { didSet { save(hidesInFullscreen, "hidesInFullscreen") } }
 
+    public var width: IslandWidth { didSet { save(width.rawValue, "width") } }
+
     public var showsTimers: Bool { didSet { save(showsTimers, "showsTimers") } }
     public var showsAgents: Bool { didSet { save(showsAgents, "showsAgents") } }
     /// More than one activity at a time, in balls beside the island.
     public var showsBalls: Bool { didSet { save(showsBalls, "showsBalls") } }
+
+    /// Pages of the open island.
+    public var showsUsage: Bool { didSet { save(showsUsage, "showsUsage") } }
+    public var showsMac: Bool { didSet { save(showsMac, "showsMac") } }
 
     public var noticesPower: Bool { didSet { save(noticesPower, "noticesPower") } }
     public var noticesHeadphones: Bool { didSet { save(noticesHeadphones, "noticesHeadphones") } }
@@ -65,9 +84,12 @@ public enum PausedMusic: String, CaseIterable, Sendable {
         pausedMusic = choice("pausedMusic", .tenSeconds)
         showsOnAllDisplays = flag("showsOnAllDisplays", true)
         hidesInFullscreen = flag("hidesInFullscreen", true)
+        width = choice("width", .narrow)
         showsTimers = flag("showsTimers", true)
         showsAgents = flag("showsAgents", true)
         showsBalls = flag("showsBalls", true)
+        showsUsage = flag("showsUsage", true)
+        showsMac = flag("showsMac", true)
         noticesPower = flag("noticesPower", true)
         noticesHeadphones = flag("noticesHeadphones", true)
         noticesVolume = flag("noticesVolume", true)
@@ -88,9 +110,12 @@ public enum PausedMusic: String, CaseIterable, Sendable {
         pausedMusic = .tenSeconds
         showsOnAllDisplays = true
         hidesInFullscreen = true
+        width = .narrow
         showsTimers = true
         showsAgents = true
         showsBalls = true
+        showsUsage = true
+        showsMac = true
         noticesPower = true
         noticesHeadphones = true
         noticesVolume = true

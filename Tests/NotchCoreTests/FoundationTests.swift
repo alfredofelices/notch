@@ -18,10 +18,16 @@ private let air = ScreenMetrics(frame: CGRect(x: 0, y: 0, width: 1440, height: 9
     #expect(g.panelFrame == CGRect(x: 472, y: 710, width: 496, height: 190))
 }
 
+@Test func narrowIslandLeavesRoomForMenus() {
+    let g = IslandGeometry(screen: air, drawnWidth: IslandWidth.narrow.points)
+    #expect(g.idleSize.width == 100)
+    #expect(g.wideCompactSize.width == 212)
+}
+
 @Test func physicalNotchUsesAuxiliaryAreas() {
     let g = IslandGeometry(screen: ScreenMetrics(frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
                                                  visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),
-                                                 safeAreaTop: 38, auxLeftWidth: 656, auxRightWidth: 656))
+                                                 safeAreaTop: 38, auxLeftWidth: 656, auxRightWidth: 656), drawnWidth: 100)
     #expect(g.hasPhysicalNotch)
     #expect(g.idleSize == CGSize(width: 200, height: 38))
 }

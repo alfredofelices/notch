@@ -16,6 +16,15 @@ struct AppearanceSettings: View {
             }
         }
         SettingsCard {
+            Picker(selection: $preferences.width) {
+                Text("Narrow").tag(IslandWidth.narrow)
+                Text("Medium").tag(IslandWidth.medium)
+                Text("Wide").tag(IslandWidth.wide)
+            } label: {
+                RowTitle("Island width", "On displays without a notch. Narrow leaves more room for menus.")
+            }
+            .pickerStyle(.segmented)
+            Divider()
             Toggle("Round screen corners", isOn: $preferences.roundsScreenCorners)
         }
     }

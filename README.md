@@ -20,6 +20,8 @@
 - **Music.** Shows what is playing in any app, with artwork, a scrubber and controls.
 - **Live activities.** Timers from the Clock app, and the progress of Claude Code and Codex. Extra activities become small balls beside the island.
 - **Notices.** Charging, low battery, headphones, volume and brightness.
+- **Token usage.** What Claude Code and Codex wrote and read today, and a chart of the week.
+- **This Mac.** Processor, memory and disk at a glance.
 - **Lock screen.** A player with large artwork and synced lyrics, plus weather, battery and timer widgets.
 - **Your look.** Dark, Light, Glass or Clear Glass, with rounded screen corners and haptics if you want them.
 - **Light on your Mac.** Written in Swift, and it only works when something changes: close to 0% CPU when idle.
@@ -63,7 +65,7 @@ No account, analytics or permission prompts. Notch contacts two services, and on
 
 Lyrics are on by default. Turn them off in **Settings → Lock Screen**. Notch never reads your location.
 
-For coding assistants, Notch reads the session files that Claude Code and Codex keep in your home folder. It never changes them or sends them anywhere. Turn this off in **Settings → Activities**.
+For coding assistants and token usage, Notch reads the session files that Claude Code and Codex keep in your home folder. It never changes them or sends them anywhere. Turn either off in **Settings → Activities**.
 
 While your Mac is locked, anyone in front of it can see and control your music. Turn that off in **Settings → Lock Screen**.
 
@@ -72,6 +74,8 @@ While your Mac is locked, anyone in front of it can see and control your music. 
 - Music, and the lock screen, rely on private parts of macOS. An update from Apple can break them until Notch is updated.
 - Developed and tested on an M1 MacBook Air without a notch, on macOS 26. Macs with a notch, Intel Macs and macOS 15 are supported in the code but have had little or no testing: [reports are welcome](https://github.com/alfredofelices/notch/issues).
 - The waveform is an animation. It does not follow the sound.
+- Token usage counts what is in the files on this Mac. The limits of your plan are not in them.
+- On a display without a notch, the island can cover the menus of an app that has many. Choose its width in **Settings → Appearance**.
 - Codex does not say when it is waiting for you, so only Claude Code shows that.
 
 ## Build it yourself

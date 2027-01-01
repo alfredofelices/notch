@@ -98,11 +98,32 @@ enum Snapshots {
             ("status-notch38-unavailable", expandedSize, AnyView(StatusPageView(battery: onBattery80, weather: nil, hasCity: true, isWeatherUnavailable: true, topInset: 38))),
         ]
 
-        for item in items + activityItems(now: now) {
+        for item in items + activityItems(now: now) + metricItems(now: now) {
             let data = try renderPNG(view: item.view, size: item.size, scale: 2)
             let url = directory.appendingPathComponent("\(item.name).png")
             try data.write(to: url)
         }
+    }
+
+    @MainActor private static func metricItems(now: Date) -> [(name: String, size: CGSize, view: AnyView)] {
+        let claude = [182_000, 96_000, 0, 340_000, 221_000, 408_000, 264_300], codex = [20_000, 0, 0, 84_000, 130_000, 45_000, 61_200]
+        func week(withCodex: Bool) -> [DayUsage] {
+            (0..<7).map { i in
+                var day = DayUsage(day: now.addingTimeInterval(Double(i - 6) * 86_400))
+                day.add(TokenUsage(written: claude[i], read: claude[i] * 140), by: .claudeCode)
+                if withCodex { day.add(TokenUsage(written: codex[i], read: codex[i] * 90), by: .codex) }
+                return day
+            }
+        }
+        let size = IslandGeometry.expandedSize
+        return [("", 0), ("-notch38", 38)].flatMap { suffix, inset in [
+            ("usage\(suffix)", size, AnyView(UsagePageView(week: week(withCodex: true), topInset: inset))),
+            ("usage\(suffix)-one", size, AnyView(UsagePageView(week: week(withCodex: false), topInset: inset))),
+            ("usage\(suffix)-loading", size, AnyView(UsagePageView(week: [], topInset: inset))),
+            ("mac\(suffix)", size, AnyView(MacPageView(
+                processor: .init(fraction: 0.23, detail: "8 cores"), memory: .init(fraction: 0.71, detail: "5.7 GB"),
+                disk: .init(fraction: 0.93, detail: "19 GB free"), topInset: inset))),
+        ] }
     }
 
     @MainActor private static func activityItems(now: Date) -> [(name: String, size: CGSize, view: AnyView)] {

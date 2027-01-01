@@ -20,7 +20,7 @@ enum IslandPresentation: Hashable {
 
 /// The pages of the expanded island, in swipe order.
 enum IslandPage: Hashable {
-    case player, timers, agents, status
+    case player, timers, agents, usage, mac, status
 
     init(_ activity: LiveActivity) {
         self = switch activity {
@@ -36,6 +36,8 @@ enum IslandPage: Hashable {
         if source.track != nil || source.health == .unavailable { pages.append(.player) }
         if !system.timers.timers.isEmpty { pages.append(.timers) }
         if !system.agents.sessions.isEmpty { pages.append(.agents) }
+        if system.preferences.showsUsage, system.usage.isAvailable { pages.append(.usage) }
+        if system.preferences.showsMac { pages.append(.mac) }
         return pages + [.status]
     }
 }
