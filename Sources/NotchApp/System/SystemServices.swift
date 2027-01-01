@@ -1,0 +1,60 @@
+import NotchCore
+import Observation
+
+/// Everything the island shows besides music.
+@MainActor final class SystemServices {
+    let preferences = Preferences()
+    let notices: NoticeCenter
+    let weather = WeatherService()
+    let power: PowerMonitor
+    let timers = ClockTimerMonitor()
+    let agents: AgentMonitor
+    private let volume: VolumeMonitor
+    private let brightness: BrightnessMonitor
+    private let headphones: HeadphoneMonitor
+    private var isRunning = false
+
+    init() {
+        notices = NoticeCenter(preferences: preferences)
+        power = PowerMonitor(notices: notices)
+        agents = AgentMonitor(notices: notices)
+        volume = VolumeMonitor(notices: notices)
+        brightness = BrightnessMonitor(notices: notices)
+        headphones = HeadphoneMonitor(notices: notices)
+    }
+
+    func start() {
+        power.start()
+        volume.start()
+        brightness.start()
+        headphones.start()
+        isRunning = true
+        followPreferences()
+    }
+
+    /// What is switched off is not read either.
+    private func followPreferences() {
+        guard isRunning else { return }
+        let (showsTimers, showsAgents) = withObservationTracking {
+            _ = (preferences.noticesPower, preferences.noticesHeadphones, preferences.noticesVolume,
+                 preferences.noticesBrightness, preferences.noticesAgents)
+            return (preferences.showsTimers, preferences.showsAgents)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followPreferences() }
+        }
+        notices.clearIfUnwanted()
+        showsTimers ? timers.start() : timers.stop()
+        showsAgents ? agents.start() : agents.stop()
+    }
+
+    func stop() {
+        isRunning = false
+        power.stop()
+        volume.stop()
+        brightness.stop()
+        headphones.stop()
+        timers.stop()
+        agents.stop()
+        notices.clear()
+    }
+}

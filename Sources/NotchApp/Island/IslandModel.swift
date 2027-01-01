@@ -1,0 +1,64 @@
+import NotchCore
+import Observation
+import SwiftUI
+
+enum IslandPresentation: Hashable {
+    case idle, compact(LiveActivity), notice, expanded
+
+    func size(in geometry: IslandGeometry) -> CGSize {
+        switch self {
+        case .idle: geometry.idleSize
+        case .compact(.music): geometry.compactSize
+        case .compact: geometry.wideCompactSize
+        case .notice: geometry.noticeSize
+        case .expanded: IslandGeometry.expandedSize
+        }
+    }
+
+    var bottomRadius: CGFloat { self == .expanded ? 24 : 10 }
+}
+
+/// The pages of the expanded island, in swipe order.
+enum IslandPage: Hashable {
+    case player, timers, agents, status
+
+    init(_ activity: LiveActivity) {
+        self = switch activity {
+        case .music: .player
+        case .timer: .timers
+        case .agent: .agents
+        }
+    }
+
+    /// The pages that have something to show. Never empty.
+    @MainActor static func available(source: any NowPlayingSource, system: SystemServices) -> [IslandPage] {
+        var pages: [IslandPage] = []
+        if source.track != nil || source.health == .unavailable { pages.append(.player) }
+        if !system.timers.timers.isEmpty { pages.append(.timers) }
+        if !system.agents.sessions.isEmpty { pages.append(.agents) }
+        return pages + [.status]
+    }
+}
+
+/// What the controller tells the view to draw.
+@MainActor @Observable final class IslandModel {
+    var presentation = IslandPresentation.idle
+    /// Kept after the notice ends, so it can fade out with its content.
+    var notice: Notice?
+    /// These two are kept after their activity ends, for the same reason.
+    var timer: ClockTimer?
+    var agent: AgentSession?
+    /// Beside the closed island: the first on the right, the second on the left.
+    var balls: [LiveActivity] = []
+    var page = IslandPage.player
+    var isInteracting = false {
+        didSet { if isInteracting != oldValue { onInteractionChange?(isInteracting) } }
+    }
+    @ObservationIgnored var onInteractionChange: ((Bool) -> Void)?
+}
+
+enum IslandMotion {
+    static let open = Animation.spring(response: 0.42, dampingFraction: 0.80)
+    static let close = Animation.spring(response: 0.38, dampingFraction: 1.0)
+    static let reduced = Animation.easeInOut(duration: 0.2)
+}

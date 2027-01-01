@@ -1,0 +1,200 @@
+import AppKit
+import NotchCore
+import SwiftUI
+
+/// Owns one display's panel, state and timers.
+@MainActor final class IslandController {
+    let geometry: IslandGeometry
+    private let panel: IslandPanel
+    private let model = IslandModel()
+    private let pointer: PointerTracker
+    private let source: any NowPlayingSource
+    private let system: SystemServices
+    private let music: MusicPresence
+    private var state = IslandState()
+    private var timer: Task<Void, Never>?
+    private var isClosed = false
+    /// Set by a click on a ball, for the next time the island opens.
+    private var requestedPage: IslandPage?
+    private(set) var isHidden = false
+
+    init(screen: NSScreen, source: any NowPlayingSource, system: SystemServices, music: MusicPresence) {
+        self.source = source
+        self.music = music
+        self.system = system
+        geometry = IslandGeometry(screen: ScreenMetrics(screen))
+        panel = IslandPanel(frame: geometry.panelFrame)
+        pointer = PointerTracker(panel: panel)
+
+        let host = IslandHostingView(rootView: IslandView(model: model, source: source, system: system, geometry: geometry))
+        host.onPointerMoved = { [weak pointer] in pointer?.evaluate() }
+        host.onSwipe = { [weak self] in self?.swipe($0) }
+        panel.contentView = host
+        panel.setFrame(geometry.panelFrame, display: false)
+        panel.onLeftMouseDown = { [weak self] in self?.leftMouseDown(at: $0) ?? false }
+
+        pointer.hitTest = { [geometry, model] in 
+            geometry.contains($0, size: model.presentation.size(in: geometry), cornerRadius: model.presentation.bottomRadius)
+        }
+        pointer.ballTest = { [weak self] in self?.ball(at: $0) != nil }
+        pointer.onChange = { [weak self] isInside in
+            guard let self else { return }
+            // Returning to an island that is about to close always keeps it open.
+            if isInside, !state.isExpanded, !system.preferences.opensOnHover { return }
+            send(isInside ? .pointerEntered : .pointerExited)
+        }
+        // Covers a drag gesture that was cancelled and never reported its end.
+        pointer.onRelease = { [weak model] in model?.isInteracting = false }
+        model.onInteractionChange = { [weak self] in self?.interactionChanged($0) }
+
+        observe()
+        panel.orderFrontRegardless()
+        pointer.start()
+    }
+
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        reset()
+        panel.onLeftMouseDown = nil
+        panel.contentView = nil
+        panel.close()
+    }
+
+    func setHidden(_ hidden: Bool) {
+        guard !isClosed, hidden != isHidden else { return }
+        isHidden = hidden
+        if hidden {
+            reset()
+            updatePresentation()
+            panel.orderOut(nil)
+        } else {
+            panel.orderFrontRegardless()
+            pointer.start()
+        }
+    }
+
+    /// Puts the panel back in place and catches up with a pointer that moved unseen, such as during sleep.
+    func refresh() {
+        guard !isClosed, !isHidden else { return }
+        if panel.frame != geometry.panelFrame { panel.setFrame(geometry.panelFrame, display: true) }
+        panel.orderFrontRegardless()
+        pointer.evaluate()
+    }
+
+    private func reset() {
+        pointer.stop()
+        cancelTimer()
+        state = IslandState()
+        model.isInteracting = false
+    }
+
+    private func leftMouseDown(at point: CGPoint) -> Bool {
+        pointer.pressBegan() // So an island that opens under a resting pointer counts as entered.
+        if let ball = ball(at: point) {
+            requestedPage = IslandPage(ball)
+            send(.ballClicked)
+            return true
+        }
+        pointer.evaluate()
+        guard pointer.isInside else { return true }
+        guard !state.isExpanded else { return false }
+        // Consumed, so the click that opens the island cannot also press a button in it.
+        send(.clicked)
+        return true
+    }
+
+    private func interactionChanged(_ isInteracting: Bool) {
+        send(isInteracting ? .interactionBegan : .interactionEnded(pointerInside: pointer.isInside))
+    }
+
+    private func send(_ event: IslandEvent) {
+        switch state.handle(event) {
+        case .none: break
+        case .cancelTimers: cancelTimer()
+        case .startHoverTimer: startTimer(IslandState.hoverDelay, then: .hoverElapsed)
+        case .startGraceTimer: startTimer(IslandState.graceDelay, then: .collapseElapsed)
+        case .startCollapseTimer: startTimer(IslandState.collapseDelay, then: .collapseElapsed)
+        }
+        updatePresentation()
+    }
+
+    private func startTimer(_ delay: TimeInterval, then event: IslandEvent) {
+        timer?.cancel()
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            pointer.evaluate() // The pointer may have left or returned without an event.
+            send(event)
+        }
+    }
+
+    private func cancelTimer() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func swipe(_ direction: SwipeDetector.Direction) {
+        guard state.isExpanded, !model.isInteracting else { return }
+        let pages = IslandPage.available(source: source, system: system)
+        let index = (pages.firstIndex(of: model.page) ?? 0) + (direction == .forward ? 1 : -1)
+        guard pages.indices.contains(index) else { return }
+        Haptics.tap(system.preferences.haptics)
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion ? IslandMotion.reduced : IslandMotion.open) {
+            model.page = pages[index]
+        }
+    }
+
+    /// Observation reports only the next change, and before it happens, so read again on the next turn.
+    private func observe() {
+        guard !isClosed else { return }
+        let (notice, timer, agent, _) = withObservationTracking {
+            (system.notices.current, system.timers.timers.first, ActivityArbiter.leading(system.agents.sessions),
+             (system.preferences.showsBalls, music.isShown))
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observe() }
+        }
+        if let notice { model.notice = notice }
+        if let timer, timer != model.timer { model.timer = timer }
+        if let agent, agent != model.agent { model.agent = agent }
+        updatePresentation()
+    }
+
+    private var ranking: [LiveActivity] {
+        ActivityArbiter.ranking(hasMusic: music.isShown, timers: system.timers.timers, agents: system.agents.sessions)
+    }
+
+    private func ball(at point: CGPoint) -> LiveActivity? {
+        let size = model.presentation.size(in: geometry)
+        return zip(model.balls, [IslandGeometry.Side.right, .left])
+            .first { geometry.ballContains(point, beside: size, on: $0.1) }?.0
+    }
+
+    private func updatePresentation() {
+        let ranking = ranking
+        let closed: IslandPresentation = system.notices.current != nil ? .notice : ranking.first.map { .compact($0) } ?? .idle
+        let next = state.isExpanded ? .expanded : closed
+        let balls = state.isExpanded || !system.preferences.showsBalls ? [] : Array(ranking.dropFirst().prefix(2))
+        guard next != model.presentation || balls != model.balls else { return }
+        if next == .expanded, model.presentation != .expanded {
+            Haptics.tap(system.preferences.haptics)
+            model.page = requestedPage ?? ranking.first.map { IslandPage($0) } ?? (source.track == nil ? .status : .player)
+        }
+        requestedPage = nil
+        let grows = next.size(in: geometry).width > model.presentation.size(in: geometry).width
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion ? IslandMotion.reduced : grows ? IslandMotion.open : IslandMotion.close) {
+            model.presentation = next
+            model.balls = balls
+        }
+        pointer.evaluate() // The hit area just changed under a pointer that may not move.
+    }
+}
+
+extension ScreenMetrics {
+    @MainActor init(_ screen: NSScreen) {
+        self.init(frame: screen.frame, visibleFrame: screen.visibleFrame, safeAreaTop: screen.safeAreaInsets.top,
+                  auxLeftWidth: screen.auxiliaryTopLeftArea?.width, auxRightWidth: screen.auxiliaryTopRightArea?.width)
+    }
+}
