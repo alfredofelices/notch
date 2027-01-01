@@ -41,7 +41,7 @@ func activity(for tool: String) -> String {
 
 func timestamp(_ row: Record) -> Date? {
     guard let value = row["timestamp"] as? String else { return nil }
-    return (try? Date(value, strategy: .iso8601.time(includingFractionalSeconds: true)))
+    return (try? Date(value, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         ?? (try? Date(value, strategy: .iso8601))
 }
 
