@@ -98,7 +98,7 @@ enum Snapshots {
             ("status-notch38-unavailable", expandedSize, AnyView(StatusPageView(battery: onBattery80, weather: nil, hasCity: true, isWeatherUnavailable: true, topInset: 38))),
         ]
 
-        for item in items + activityItems(now: now) + planItems(now: now) + metricItems(now: now) + fileItems(now: now) {
+        for item in items + activityItems(now: now) + planItems(now: now) + metricItems(now: now) + fileItems(now: now) + requestItems() {
             let data = try renderPNG(view: item.view, size: item.size, scale: 2)
             let url = directory.appendingPathComponent("\(item.name).png")
             try data.write(to: url)
