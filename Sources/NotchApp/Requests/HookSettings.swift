@@ -12,7 +12,7 @@ struct HookSettings {
         let folder = file.deletingLastPathComponent()
         let backup = file.appendingPathExtension("notch-backup")
         let manager = FileManager.default
-        let createdKey = "NotchCreated." + file.path
+        let createdKey = "NotchCreated." + url.path
         if hook.kind == .codex && !manager.fileExists(atPath: folder.path) { return false }
         var info = stat()
         let exists = lstat(file.path, &info) == 0

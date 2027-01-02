@@ -30,6 +30,14 @@ final class IslandPanel: NSPanel {
         }
     }
 
+    /// Brings a window that belongs to the desktops only to the fullscreen space on screen.
+    /// macOS ignores a new behaviour there unless the window is put on screen again and is not stationary.
+    func joinFullscreen() {
+        orderOut(nil)
+        showsInFullscreen = true
+        collectionBehavior.remove(.stationary)
+    }
+
     /// Whether the space on screen has this window.
     var isInCurrentSpace: Bool {
         let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(windowNumber)) as? [[String: Any]]

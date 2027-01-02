@@ -16,7 +16,7 @@ import AppKit
     /// A press that began on the island has ended, wherever the pointer is now.
     var onRelease: () -> Void = {}
 
-    private let panel: NSPanel
+    var panel: NSPanel
     private var monitors: [Any] = []
     private var isPressed = false
     private var lastLocation = CGPoint.zero

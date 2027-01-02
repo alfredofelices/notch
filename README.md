@@ -21,7 +21,7 @@
 - **Live activities.** Timers from the Clock app, and the progress of Claude Code and Codex, with the steps of their plan. Extra activities become small balls beside the island.
 - **Files.** Drag files to the island to keep them at hand, then drag them out anywhere, or send them with AirDrop.
 - **Voice recorder.** One click to record a note. Play it, or drag it into another app.
-- **Answer your assistants.** When Claude Code or Codex asks for permission, the island opens on any desktop: read the command, then allow or deny it. Questions of Claude Code show their options.
+- **Answer your assistants.** When Claude Code or Codex asks for permission, the island opens on any desktop, even over a fullscreen app: read the command, then allow or deny it. Questions of Claude Code show their options.
 - **Notices.** Charging, low battery, headphones, volume and brightness. They can replace the display macOS shows for the last two.
 - **Token usage.** What Claude Code and Codex wrote and read today, and a chart of the week.
 - **This Mac.** Processor, memory and disk at a glance.
@@ -47,7 +47,7 @@ xattr -dr com.apple.quarantine /Applications/Notch.app
 
 Releases are built from this source by [GitHub Actions](.github/workflows/release.yml), and each comes with a SHA-256 checksum. You can also [build it yourself](#build-it-yourself).
 
-**To uninstall,** turn off Launch at Login, quit Notch from its menu bar icon, and move it to the Trash. `defaults delete io.github.alfredofelices.notch` removes its settings. Your recordings stay in your Music folder.
+**To uninstall,** turn off Launch at Login and Answer in the island, quit Notch from its menu bar icon, and move it to the Trash. `defaults delete io.github.alfredofelices.notch` removes its settings. Your recordings stay in your Music folder.
 
 ## Use it
 

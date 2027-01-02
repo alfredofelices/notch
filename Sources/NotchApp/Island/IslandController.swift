@@ -5,7 +5,7 @@ import SwiftUI
 /// Owns one display's panel, state and timers.
 @MainActor final class IslandController {
     let geometry: IslandGeometry
-    private let panel: IslandPanel
+    private var panel: IslandPanel
     private let model = IslandModel()
     private let pointer: PointerTracker
     private let source: any NowPlayingSource
@@ -87,6 +87,12 @@ import SwiftUI
     /// The pointer must not open an island that is not there.
     func spaceChanged() {
         guard !isClosed else { return }
+        if !requestIDs.isEmpty, !panel.isInCurrentSpace {
+            // The request goes wherever the user goes. Getting there takes a moment, so look again then.
+            panel.joinFullscreen()
+            panel.orderFrontRegardless()
+            return
+        }
         let isAway = !panel.isInCurrentSpace
         defer { pointer.evaluate() }
         guard isAway != self.isAway else { return }
@@ -102,10 +108,34 @@ import SwiftUI
     /// Puts the panel back in place and catches up with a pointer that moved unseen, such as during sleep.
     func refresh() {
         guard !isClosed else { return }
-        if panel.showsInFullscreen != showsInFullscreen { panel.showsInFullscreen = showsInFullscreen }
+        if panel.showsInFullscreen != showsInFullscreen {
+            panel.showsInFullscreen = showsInFullscreen
+            if !showsInFullscreen { leaveFullscreen() }
+        }
         if panel.frame != geometry.panelFrame { panel.setFrame(geometry.panelFrame, display: true) }
         panel.orderFrontRegardless()
         spaceChanged()
+    }
+
+    /// A window cannot leave the fullscreen space it is in, but a new one never gets there.
+    private func leaveFullscreen() {
+        let replacement = IslandPanel(frame: geometry.panelFrame)
+        replacement.showsInFullscreen = false
+        replacement.orderFrontRegardless()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.3))
+            guard let self, !isClosed, !showsInFullscreen, !replacement.isInCurrentSpace else { return replacement.close() }
+            let old = panel
+            let host = old.contentView
+            old.contentView = nil
+            replacement.contentView = host
+            replacement.onLeftMouseDown = old.onLeftMouseDown
+            panel = replacement
+            pointer.panel = replacement
+            old.onLeftMouseDown = nil
+            old.close()
+            spaceChanged()
+        }
     }
 
     /// A request is worth showing over a fullscreen app too.
