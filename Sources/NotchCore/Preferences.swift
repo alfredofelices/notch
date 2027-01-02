@@ -51,6 +51,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
 
     public var showsTimers: Bool { didSet { save(showsTimers, "showsTimers") } }
     public var showsAgents: Bool { didSet { save(showsAgents, "showsAgents") } }
+    /// Permissions and questions of Claude Code can be answered in the island. Needs its hook.
+    public var answersAgents: Bool { didSet { save(answersAgents, "answersAgents") } }
     /// More than one activity at a time, in balls beside the island.
     public var showsBalls: Bool { didSet { save(showsBalls, "showsBalls") } }
 
@@ -94,6 +96,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         width = choice("width", .narrow)
         showsTimers = flag("showsTimers", true)
         showsAgents = flag("showsAgents", true)
+        answersAgents = flag("answersAgents", false)
         showsBalls = flag("showsBalls", true)
         showsUsage = flag("showsUsage", true)
         showsMac = flag("showsMac", true)
@@ -124,6 +127,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         width = .narrow
         showsTimers = true
         showsAgents = true
+        answersAgents = false
         showsBalls = true
         showsUsage = true
         showsMac = true
