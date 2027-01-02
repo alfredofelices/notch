@@ -30,6 +30,14 @@ final class IslandPanel: NSPanel {
         }
     }
 
+    /// Brings a window that belongs to the desktops only to the fullscreen space on screen.
+    /// macOS ignores a new behaviour there unless the window is put on screen again and is not stationary.
+    func joinFullscreen() {
+        orderOut(nil)
+        showsInFullscreen = true
+        collectionBehavior.remove(.stationary)
+    }
+
     /// Whether the space on screen has this window.
     var isInCurrentSpace: Bool {
         let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(windowNumber)) as? [[String: Any]]
@@ -52,11 +60,19 @@ final class IslandHostingView: NSHostingView<IslandView> {
     /// Called for pointer movement over the panel, which event monitors can miss while another app is active.
     var onPointerMoved: (() -> Void)?
     var onSwipe: ((SwipeDetector.Direction) -> Void)?
+    /// Two fingers were put on the trackpad, or lifted after changing something or nothing.
+    var onSwipeTouch: ((IslandEvent) -> Void)?
+    /// Files from another app are over the panel, at a point on the screen. Returns whether they may be dropped here.
+    var onFilesOver: ((CGPoint, NSPasteboard) -> Bool)?
+    var onFilesGone: (() -> Void)?
+    var onFilesDropped: ((NSPasteboard) -> Bool)?
     private var swipe = SwipeDetector()
+    private var hasSwiped = false
 
     required init(rootView: IslandView) {
         super.init(rootView: rootView)
         sizingOptions = []
+        registerForDraggedTypes(TrayService.acceptedTypes)
         safeAreaRegions = [] // A physical notch would push the content down.
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self))
@@ -70,11 +86,46 @@ final class IslandHostingView: NSHostingView<IslandView> {
     override func scrollWheel(with event: NSEvent) {
         // Only trackpad gestures have phases. What follows lifting the fingers is momentum, not intent.
         guard event.momentumPhase.isEmpty else { return }
-        if event.phase == .began { swipe.begin() }
+        switch event.phase {
+        case .mayBegin:
+            hasSwiped = false
+            onSwipeTouch?(.swipeBegan)
+        case .began:
+            swipe.begin()
+            hasSwiped = false
+            onSwipeTouch?(.swipeBegan)
+        case .ended, .cancelled: onSwipeTouch?(.swipeEnded(changedSong: hasSwiped))
+        default: break
+        }
         guard event.phase == .began || event.phase == .changed else { return }
         let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
-        if let direction = swipe.move(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY) { onSwipe?(direction) }
+        if let direction = swipe.move(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY) {
+            hasSwiped = true
+            onSwipe?(direction)
+        }
     }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        onPointerMoved?()
+        // What was dragged out of the island has no reason to come back.
+        guard sender.draggingSource == nil, TrayService.holdsFiles(sender.draggingPasteboard) else { return [] }
+        return onFilesOver?(NSEvent.mouseLocation, sender.draggingPasteboard) == true ? .copy : []
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onFilesGone?()
+        onPointerMoved?()
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        onFilesGone?()
+        onPointerMoved?()
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool { onFilesDropped?(sender.draggingPasteboard) ?? false }
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)

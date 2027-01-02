@@ -25,7 +25,7 @@ struct LockPlayerView: View {
 
 /// Small widgets under the clock. Takes no clicks. Centred at the top of its transparent window.
 struct LockWidgetsView: View {
-    static let maxSize = CGSize(width: 560, height: 96)
+    static let maxSize = CGSize(width: 760, height: 96)
 
     let model: LockModel
     let system: SystemServices
@@ -39,7 +39,8 @@ struct LockWidgetsView: View {
                 LockWidgetsRow(
                     weather: system.weather.report,
                     battery: system.power.battery,
-                    timer: system.preferences.showsTimers ? system.timers.timers.first : nil
+                    timer: system.preferences.showsTimers ? system.timers.timers.first : nil,
+                    agents: system.preferences.showsAgents ? system.agents.sessions : []
                 )
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
             }

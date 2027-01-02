@@ -117,16 +117,17 @@ struct MusicBall: View {
 }
 
 extension AgentSession {
+    /// Read out for the closed island too, so it never names a step.
     var spokenStatus: String {
         let name = "\(kind.name) in \(project)"
-        if phase == .needsInput { return "\(name) needs you" }
         let plan = progress.map { ", \($0.done) of \($0.total) steps done" } ?? ""
+        if phase == .needsInput { return "\(name) needs you\(plan)" }
         return "\(name), \(activity ?? "Working")\(plan), \(ActivityFormat.tokens(tokens)) tokens"
     }
 }
 
 /// Content at the outer ends, with an empty middle that a physical notch may hide.
-private struct ActivityWings<Left: View, Right: View>: View {
+struct ActivityWings<Left: View, Right: View>: View {
     let wingWidth: CGFloat
     @ViewBuilder let left: Left
     @ViewBuilder let right: Right
@@ -142,7 +143,7 @@ private struct ActivityWings<Left: View, Right: View>: View {
     }
 }
 
-private struct WingText: View {
+struct WingText: View {
     let text: String
     let color: Color
 

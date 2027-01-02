@@ -98,7 +98,7 @@ enum Snapshots {
             ("status-notch38-unavailable", expandedSize, AnyView(StatusPageView(battery: onBattery80, weather: nil, hasCity: true, isWeatherUnavailable: true, topInset: 38))),
         ]
 
-        for item in items + activityItems(now: now) + metricItems(now: now) {
+        for item in items + activityItems(now: now) + planItems(now: now) + metricItems(now: now) + fileItems(now: now) + requestItems() {
             let data = try renderPNG(view: item.view, size: item.size, scale: 2)
             let url = directory.appendingPathComponent("\(item.name).png")
             try data.write(to: url)
@@ -124,6 +124,61 @@ enum Snapshots {
                 processor: .init(fraction: 0.23, detail: "8 cores"), memory: .init(fraction: 0.71, detail: "5.7 GB"),
                 disk: .init(fraction: 0.93, detail: "19 GB free"), topInset: inset))),
         ] }
+    }
+
+    /// The plan of an assistant in the open island and, as numbers only, on the lock screen.
+    @MainActor private static func planItems(now: Date) -> [(name: String, size: CGSize, view: AnyView)] {
+        func agent(_ kind: AgentKind, _ project: String, _ elapsed: TimeInterval, steps: [String], done: Int,
+                   phase: AgentSession.Phase = .working) -> AgentSession {
+            var session = AgentSession(id: project, kind: kind, project: project, phase: phase,
+                                       startedAt: now.addingTimeInterval(-elapsed), tokens: 48_200, activity: "Editing files")
+            session.setPlan(steps.enumerated().map {
+                .init(title: $0.element, state: $0.offset < done ? .done : $0.offset == done ? .inProgress : .pending)
+            })
+            return session
+        }
+        let short = ["Read the parser", "Plan the change", "Sketch the layout", "Writing the parser tests", "Update the snapshots", "Check the build", "Tidy up"]
+        let long = ["Read the parser", "Moving every one of the remaining settings screens over to the new layout without losing any state",
+                    "Compare the snapshots of all displays with the ones from before the change, one by one", "Tidy up"]
+        let working = agent(.claudeCode, "notch", 252, steps: short, done: 3)
+        let last = agent(.codex, "api-server", 3_905, steps: short, done: 6)
+        let finished = agent(.claudeCode, "notch", 300, steps: short, done: 7)
+        let longSteps = agent(.codex, "a-project-with-a-really-long-folder-name", 36_060, steps: long, done: 1)
+        let waiting = agent(.claudeCode, "website", 731, steps: short, done: 3, phase: .needsInput)
+        let waitingLong = agent(.claudeCode, "another-project-with-a-really-long-folder-name", 731, steps: long, done: 1, phase: .needsInput)
+        let free = agent(.claudeCode, "dotfiles", 20, steps: [], done: 0)
+        let waitingFree = agent(.codex, "dotfiles", 90, steps: [], done: 0, phase: .needsInput)
+
+        var items: [(name: String, size: CGSize, view: AnyView)] = []
+        let pages: [(String, [AgentSession])] = [
+            ("one", [working]), ("one-last", [last]), ("one-finished", [finished]), ("one-long", [longSteps]),
+            ("one-waiting", [waiting]), ("one-waiting-long", [waitingLong]),
+            ("two", [waiting, working]), ("three", [waitingLong, longSteps, working]), ("four", [waiting, longSteps, working, free]),
+        ]
+        for (suffix, inset) in [("", 0), ("-notch38", 38)] as [(String, CGFloat)] {
+            for (name, sessions) in pages {
+                items.append(("agent-steps\(suffix)-\(name)", IslandGeometry.expandedSize,
+                              AnyView(AgentPageView(sessions: sessions, topInset: inset) { _ in })))
+            }
+        }
+
+        let city = WeatherReport(city: "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", temperature: -26, high: -21, low: -28,
+                                 condition: .thunderstorm, isDay: true, fetchedAt: now)
+        let battery = BatteryStatus(percent: 100, isPluggedIn: true, isCharging: true)
+        let timer = ClockTimer(id: "lock", title: "Slow roasted shoulder of lamb", duration: 36_000, phase: .running(endsAt: now.addingTimeInterval(35_999)))
+        let wide = agent(.claudeCode, "notch", 36_060, steps: Array(repeating: "Step", count: 48), done: 12, phase: .needsInput)
+        let widgets: [(String, WeatherReport?, BatteryStatus?, ClockTimer?, [AgentSession])] = [
+            ("agent", nil, nil, nil, [working]), ("agent-free", nil, nil, nil, [free]),
+            ("agent-codex", nil, nil, nil, [last]), ("agent-waiting", nil, nil, nil, [waiting]),
+            ("agent-waiting-free", nil, nil, nil, [waitingFree]),
+            ("agents", nil, nil, nil, [working, last, free]), ("agents-waiting", nil, nil, nil, [working, last, waiting]),
+            ("all", city, battery, timer, [wide]),
+        ]
+        for (name, weather, battery, timer, agents) in widgets {
+            let row = LockWidgetsRow(weather: weather, battery: battery, timer: timer, agents: agents)
+            items.append(("lock-widgets-\(name)", LockWidgetsView.maxSize, AnyView(row.environment(\.colorScheme, .dark))))
+        }
+        return items
     }
 
     @MainActor private static func activityItems(now: Date) -> [(name: String, size: CGSize, view: AnyView)] {

@@ -94,3 +94,88 @@ private func row(_ type: String, at seconds: Double, _ content: String, extra: S
     #expect(transcript.completion == 20)
     #expect(transcript.session.tokens == 0)
 }
+
+private func plan(_ calls: String..., at seconds: Double) -> Data {
+    row("assistant", at: seconds, "[" + calls.enumerated().map { index, call in
+        #"{"type":"tool_use","id":"call\#(seconds)-\#(index)",\#(call)}"#
+    }.joined(separator: ",") + "]")
+}
+private func create(_ input: String) -> String { #""name":"TaskCreate","input":{\#(input)}"# }
+private func update(_ input: String) -> String { #""name":"TaskUpdate","input":{\#(input)}"# }
+
+@Test func claudeTodosBecomeSteps() throws {
+    let transcript = ClaudeTranscript(try process())
+    transcript.feed(plan(#""name":"TodoWrite","input":{"todos":[{"content":"One","activeForm":"Doing one","status":"completed"},{"content":" Two\n\t lines ","activeForm":"Doing  two","status":"in_progress"},{"content":"Three","status":"odd"},{"content":4}]}"#, at: 1210))
+    #expect(transcript.session.steps == [
+        .init(title: "One", state: .done), .init(title: "Doing two", state: .inProgress),
+        .init(title: "Three", state: .pending), .init(title: "", state: .pending),
+    ])
+    #expect(transcript.session.progress == .init(done: 1, total: 4))
+    #expect(transcript.session.currentStep?.title == "Doing two")
+    #expect(transcript.session.nextStep?.title == "Three")
+
+    transcript.feed(plan(#""name":"TodoWrite","input":{"todos":"none"}"#, at: 1211))
+    #expect(transcript.session.steps.count == 4)
+    transcript.feed(plan(#""name":"TodoWrite","input":{"todos":[]}"#, at: 1212))
+    #expect(transcript.session.steps.isEmpty)
+    #expect(transcript.session.progress == nil)
+}
+
+@Test func claudeTasksKeepTheirOrderAndCanBeDeleted() throws {
+    let transcript = ClaudeTranscript(try process())
+    transcript.feed(plan(create(#""subject":"A","activeForm":"Doing A""#), create(#""subject":"B""#), create(#""subject":"C""#), at: 1210))
+    transcript.feed(plan(update(#""taskId":"1","status":"in_progress""#), at: 1211))
+    #expect(transcript.session.steps.map(\.title) == ["Doing A", "B", "C"])
+    transcript.feed(plan(update(#""taskId":"1","status":"completed""#), update(#""taskId":"2","status":"deleted""#),
+                         update(#""taskId":"3","subject":"C2""#), update(#""taskId":"3","status":"odd""#),
+                         update(#""taskId":7,"status":"completed""#), update(#""taskId":"9","subject":"Lost""#), at: 1212))
+    #expect(transcript.session.steps == [.init(title: "A", state: .done), .init(title: "C2", state: .pending)])
+    #expect(transcript.session.progress == .init(done: 1, total: 2))
+    transcript.feed(plan(update(#""taskId":"1","status":"deleted""#), update(#""taskId":"3","status":"deleted""#), at: 1213))
+    #expect(transcript.session.progress == nil)
+}
+
+@Test func claudeTaskResultsGiveTheRealID() throws {
+    let transcript = ClaudeTranscript(try process())
+    transcript.feed(plan(create(#""subject":"A""#), create(#""subject":"B""#), at: 1210))
+    transcript.feed(row("user", at: 1211, #"[{"type":"tool_result","tool_use_id":"call1210.0-0"}]"#, extra: #","toolUseResult":{"task":{"id":"8"}}"#))
+    transcript.feed(row("user", at: 1211, #"[{"type":"tool_result","tool_use_id":"call1210.0-1","is_error":true}]"#, extra: #","toolUseResult":"Error""#))
+    transcript.feed(plan(update(#""taskId":"8","status":"completed""#), create(#""subject":"C""#), update(#""taskId":"9","status":"in_progress""#), at: 1212))
+    #expect(transcript.session.steps == [.init(title: "A", state: .done), .init(title: "C", state: .inProgress)])
+}
+
+/// The plan of an earlier turn stays out of sight until the assistant goes on with it.
+@Test func claudeTasksLiveOnBetweenTurns() throws {
+    let transcript = ClaudeTranscript(try process())
+    transcript.feed(row("user", at: 1100, #""old""#) + plan(create(#""subject":"A""#), create(#""subject":"B""#), at: 1110))
+    transcript.feed(row("user", at: 1201, #""go on""#))
+    #expect(transcript.session.steps.isEmpty)
+    #expect(transcript.session.progress == nil)
+    #expect(transcript.session.activity == "Thinking")
+    transcript.feed(plan(update(#""taskId":"1","status":"completed""#), update(#""taskId":"2","status":"completed""#), at: 1210))
+    #expect(transcript.session.steps.map(\.title) == ["A", "B"])
+    transcript.feed(row("user", at: 1220, #""next""#) + plan(create(#""subject":"C""#), at: 1221))
+    #expect(transcript.session.steps.map(\.title) == ["C"])
+}
+
+@Test func plansAreBounded() {
+    var session = AgentSession(id: "a", kind: .codex, project: "p", phase: .working, startedAt: .now, tokens: 0)
+    session.setPlan((0..<300).map { .init(title: String(repeating: "word ", count: 9_000), state: $0 < 3 ? .done : .pending) })
+    #expect(session.steps.count == 100)
+    #expect(session.steps[0].title.count == 120)
+    #expect(session.progress == .init(done: 3, total: 300))
+}
+
+@Test func currentAndNextStep() {
+    func steps(_ states: AgentSession.Step.State...) -> (String?, String?) {
+        var session = AgentSession(id: "a", kind: .codex, project: "p", phase: .working, startedAt: .now, tokens: 0)
+        session.setPlan(states.enumerated().map { .init(title: "\($0.offset)", state: $0.element) })
+        return (session.currentStep?.title, session.nextStep?.title)
+    }
+    #expect(steps() == (nil, nil))
+    #expect(steps(.done, .inProgress, .pending) == ("1", "2"))
+    #expect(steps(.done, .pending, .pending) == ("1", "2"))
+    #expect(steps(.pending, .done, .inProgress) == ("2", "0"))
+    #expect(steps(.done, .inProgress) == ("1", nil))
+    #expect(steps(.done, .done) == (nil, nil))
+}

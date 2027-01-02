@@ -44,6 +44,18 @@ import NotchCore
         display = id
     }
 
+    func adjust(_ key: SystemKey.Key, fine: Bool) -> Bool {
+        var level: Float = 0
+        guard let display, let api = DisplayServices.shared, let set = api.set,
+              api.canChange(display), api.get(display, &level) == 0, level.isFinite else { return false }
+        let next = key.level(from: level, fine: fine)
+        guard next == level || set(display, next) == 0 else { return false }
+        // A consumed event need not appear in the HID event history.
+        last = next
+        notices.post(.brightness(level: Double(next)))
+        return true
+    }
+
     private nonisolated static let changed: CFNotificationCallback = { _, observer, _, _, info in
         guard let observer, let value = (info as NSDictionary?)?["value"] as? Double else { return }
         let id = UInt32(truncatingIfNeeded: UInt(bitPattern: observer))
@@ -56,8 +68,16 @@ import NotchCore
 
     private func changed(to level: Float, isKeyPress: Bool) {
         guard level.isFinite, abs(level - last) > 0.001 else { return }
-        last = level
-        if isKeyPress { notices.post(.brightness(level: Double(min(1, max(0, level))))) }
+        // An older notification may still be queued after the next key repeat.
+        var current = level
+        if isKeyPress, let display, let api = DisplayServices.shared,
+           api.get(display, &current) == 0, current.isFinite {
+            guard abs(current - last) > 0.001 else { return }
+        } else {
+            current = level
+        }
+        last = current
+        if isKeyPress { notices.post(.brightness(level: Double(min(1, max(0, current))))) }
     }
 
     /// Only asks when events happened, never which keys, so it needs no permission.
@@ -75,6 +95,8 @@ private struct DisplayServices {
     static let shared = DisplayServices()
     let canChange: @convention(c) (UInt32) -> Bool
     let get: @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
+    typealias Setter = @convention(c) (UInt32, Float) -> Int32
+    let set: Setter?
     let register: @convention(c) (UInt32, UInt32, CFNotificationCallback) -> Int32
     let unregister: @convention(c) (UInt32, UInt32) -> Int32
 
@@ -87,6 +109,7 @@ private struct DisplayServices {
         else { return nil }
         canChange = unsafeBitCast(can, to: type(of: canChange))
         get = unsafeBitCast(read, to: type(of: get))
+        set = dlsym(handle, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: Setter.self) }
         register = unsafeBitCast(add, to: type(of: register))
         unregister = unsafeBitCast(remove, to: type(of: unregister))
     }

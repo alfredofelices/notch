@@ -4,13 +4,11 @@ import NotchCore
 /// The settings window. One at most; showing it again brings it to the front.
 @MainActor final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
-    private let preferences: Preferences
-    private let weather: WeatherService
+    private let system: SystemServices
     private let showWelcome: () -> Void
 
-    init(preferences: Preferences, weather: WeatherService, showWelcome: @escaping () -> Void) {
-        self.preferences = preferences
-        self.weather = weather
+    init(system: SystemServices, showWelcome: @escaping () -> Void) {
+        self.system = system
         self.showWelcome = showWelcome
     }
 
@@ -27,7 +25,7 @@ import NotchCore
             panel.isReleasedWhenClosed = false
             panel.delegate = self
             let host = NSHostingView(rootView: SettingsView(
-                preferences: preferences, weather: weather, showWelcome: showWelcome
+                preferences: system.preferences, weather: system.weather, keys: system.keys, requests: system.requests, showWelcome: showWelcome
             ))
             host.sizingOptions = []
             host.safeAreaRegions = []
@@ -66,6 +64,8 @@ private enum Page: String, CaseIterable {
 private struct SettingsView: View {
     @Bindable var preferences: Preferences
     let weather: WeatherService
+    let keys: SystemKeyInterceptor
+    let requests: AgentRequestService
     let showWelcome: () -> Void
     @State private var page: Page = .general
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -98,16 +98,14 @@ private struct SettingsView: View {
                 Text(page.rawValue)
                     .font(.system(size: 25, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
-                switch page {
-                case .general: GeneralSettings(preferences: preferences, showWelcome: showWelcome)
-                case .appearance: AppearanceSettings(preferences: preferences)
-                case .behaviour: behaviour
-                case .activities: activities
-                case .notices: notices
-                case .lockScreen: lockScreen
-                case .weather: WeatherSettings(weather: weather)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) { content }
+                        .padding(.horizontal, 28)
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, -28)
             }
             .padding(.horizontal, 28)
             .padding(.top, 36)
@@ -117,10 +115,26 @@ private struct SettingsView: View {
         .toggleStyle(SettingsSwitch())
     }
 
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .general: GeneralSettings(preferences: preferences, showWelcome: showWelcome)
+        case .appearance: AppearanceSettings(preferences: preferences)
+        case .behaviour: behaviour
+        case .activities: activities
+        case .notices: notices
+        case .lockScreen: lockScreen
+        case .weather: WeatherSettings(weather: weather)
+        }
+    }
+
     private var behaviour: some View {
         SettingsCard {
             Toggle(isOn: $preferences.opensOnHover) {
                 RowTitle("Open on hover", "When off, click the island to open it.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.swipesSongs) {
+                RowTitle("Swipe to change song", "Two fingers left or right on the closed island. It then opens on hover a little later.")
             }
             Divider()
             Picker(selection: $preferences.pausedMusic) {
@@ -150,6 +164,14 @@ private struct SettingsView: View {
         }
     }
 
+    private var answering: String {
+        if preferences.answersAgents, let problem = requests.problem { return problem }
+        if preferences.answersAgents, requests.awaitsCodexTrust {
+            return "Claude Code is ready. For Codex, run codex in Terminal, type /hooks and trust the hook of Notch."
+        }
+        return "Opens when an assistant asks, to allow, deny or choose. Adds a hook to the settings of Claude Code and Codex."
+    }
+
     private var activities: some View {
         SettingsCard {
             Toggle("Clock timers", isOn: $preferences.showsTimers)
@@ -157,6 +179,11 @@ private struct SettingsView: View {
             Toggle(isOn: $preferences.showsAgents) {
                 RowTitle("Coding assistants", "Reads Claude Code’s and Codex’s own files on this Mac. Never changes or sends them.")
             }
+            Divider()
+            Toggle(isOn: $preferences.answersAgents) {
+                RowTitle("Answer in the island", answering)
+            }
+            .disabled(!preferences.showsAgents)
             Divider()
             Toggle(isOn: $preferences.showsBalls) {
                 RowTitle("Balls beside the island", "Show extra activities when more than one is running.")
@@ -168,6 +195,14 @@ private struct SettingsView: View {
             Divider()
             Toggle(isOn: $preferences.showsMac) {
                 RowTitle("This Mac", "A page with processor, memory and disk.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.showsTray) {
+                RowTitle("Files", "Drag files to the island to keep them at hand. The originals stay where they are.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.showsRecorder) {
+                RowTitle("Voice recorder", "Saves to Notch Recordings in your Music folder. Uses the microphone only while recording.")
             }
         }
     }
@@ -184,13 +219,13 @@ private struct SettingsView: View {
             .disabled(!preferences.showsLockPlayer)
             Divider()
             Toggle(isOn: $preferences.showsLockWidgets) {
-                RowTitle("Widgets", "Weather, battery, and timers under the clock.")
+                RowTitle("Widgets", "Weather, battery, timers, and coding assistants under the clock.")
             }
         }
     }
 
     private var notices: some View {
-        SettingsCard {
+        SettingsCard(spacing: 10) {
             Toggle("Charging and low battery", isOn: $preferences.noticesPower)
             Divider()
             Toggle("Headphones", isOn: $preferences.noticesHeadphones)
@@ -198,6 +233,23 @@ private struct SettingsView: View {
             Toggle("Volume", isOn: $preferences.noticesVolume)
             Divider()
             Toggle("Brightness", isOn: $preferences.noticesBrightness)
+            Divider()
+            Toggle(isOn: $preferences.replacesSystemHUD) {
+                RowTitle("Hide the macOS display", "Needs Accessibility to handle volume and brightness keys.")
+            }
+            .disabled(!preferences.noticesVolume && !preferences.noticesBrightness)
+            .onChange(of: preferences.replacesSystemHUD) {
+                if preferences.replacesSystemHUD { keys.requestAccess() }
+            }
+            if preferences.replacesSystemHUD && !keys.trusted {
+                HStack {
+                    Text("Allow Notch in Accessibility.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open System Settings…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                    }
+                }
+            }
             Divider()
             Toggle(isOn: $preferences.noticesAgents) {
                 RowTitle("Coding assistants", preferences.showsAgents
@@ -267,10 +319,11 @@ private struct SettingsSwitch: ToggleStyle {
 
 struct SettingsCard<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    var spacing: CGFloat = 15
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) { content }
+        VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(scheme == .dark ? 0.06 : 0.65), in: RoundedRectangle(cornerRadius: 13))

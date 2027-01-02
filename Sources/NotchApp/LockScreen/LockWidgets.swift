@@ -2,11 +2,12 @@ import Foundation
 import NotchCore
 import SwiftUI
 
-/// Whatever there is of weather, battery and the leading timer, side by side.
+/// Whatever there is of weather, battery, the leading timer and the coding assistants, side by side.
 struct LockWidgetsRow: View {
     let weather: WeatherReport?
     let battery: BatteryStatus?
     let timer: ClockTimer?
+    let agents: [AgentSession]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -17,9 +18,12 @@ struct LockWidgetsRow: View {
             if let weather { LockWeatherWidget(report: weather).transition(.opacity) }
             if let battery { LockBatteryWidget(battery: battery).transition(.opacity) }
             if let timer { LockTimerWidget(timer: timer).transition(.opacity) }
+            if let agent = ActivityArbiter.leading(agents) {
+                LockAgentWidget(session: agent, count: agents.count).transition(.opacity)
+            }
         }
         .frame(height: Self.height)
-        .animation(reduceMotion ? IslandMotion.reduced : IslandMotion.close, value: [weather == nil, battery == nil, timer == nil])
+        .animation(reduceMotion ? IslandMotion.reduced : IslandMotion.close, value: [weather == nil, battery == nil, timer == nil, agents.isEmpty])
     }
 }
 
@@ -144,5 +148,54 @@ private struct LockTimerWidget: View {
             .accessibilityLabel(timer.spokenStatus(at: now))
         }
         .background { LockGlass(cornerRadius: LockWidgetsRow.height / 2) }
+    }
+}
+
+/// Anyone can read a locked screen, so this tells neither the project nor the plan, only how far it is.
+private struct LockAgentWidget: View {
+    let session: AgentSession
+    let count: Int
+
+    private var title: String { count > 1 ? "\(count) assistants" : session.kind.name }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            AgentBadge(session: session, size: 40, lineWidth: 4, isPulsing: false)
+            // Changes with each whole minute of the turn.
+            VisibleTimeline(schedule: .periodic(from: session.startedAt, by: 60)) { now in
+                let minutes = max(0, (now.timeIntervalSince(session.startedAt) / 60 + 0.01).rounded(.down))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                    status(minutes: minutes)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(minutes: minutes))
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 20)
+        .frame(height: LockWidgetsRow.height)
+        .background { LockGlass(cornerRadius: LockWidgetsRow.height / 2) }
+    }
+
+    private func status(minutes: Double) -> Text {
+        let plan = session.progress.map { "\($0.done) of \($0.total)" }
+        if session.phase == .needsInput {
+            let note = Text("Needs you").fontWeight(.bold).foregroundStyle(.white)
+            return plan.map { Text("\(note) · \($0)") } ?? note
+        }
+        return Text("\(plan ?? "Working") · \(minutes < 1 ? "<1m" : ActivityFormat.short(minutes * 60))")
+    }
+
+    private func spoken(minutes: Double) -> String {
+        let plan = session.progress.map { ", \($0.done) of \($0.total) steps done" } ?? ""
+        if session.phase == .needsInput { return "\(title), needs you\(plan)" }
+        return "\(title), working\(plan), \(minutes < 1 ? "less than a minute" : ActivityFormat.spoken(minutes * 60))"
     }
 }

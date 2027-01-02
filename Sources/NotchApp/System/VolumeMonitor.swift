@@ -2,7 +2,7 @@ import AudioToolbox
 import NotchCore
 
 @MainActor final class VolumeMonitor {
-    private struct Reading: Equatable {
+    private struct Reading {
         let level: Float
         let muted: Bool
     }
@@ -100,6 +100,35 @@ import NotchCore
         }
     }
 
+    func adjust(_ key: SystemKey.Key, fine: Bool) -> Bool {
+        var volume = property(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var mute = property(kAudioDevicePropertyMute)
+        var writable = DarwinBoolean(false)
+        guard device != 0, read(system, output, UInt32.self) == device,
+              AudioObjectIsPropertySettable(device, &volume, &writable) == noErr, writable.boolValue,
+              let level = read(device, volume, Float.self), level.isFinite,
+              let muted = read(device, mute, UInt32.self) else { return false }
+        let next = key.volume(from: level, muted: muted != 0, fine: fine)
+        let changesMute = next.muted != (muted != 0)
+        if changesMute {
+            guard AudioObjectIsPropertySettable(device, &mute, &writable) == noErr, writable.boolValue else { return false }
+        }
+        if next.level != level && !write(&volume, next.level) { return false }
+        if changesMute && !write(&mute, UInt32(next.muted ? 1 : 0)) {
+            // macOS will handle this press. Avoid stepping the volume twice.
+            if next.level != level { _ = write(&volume, level) }
+            return false
+        }
+        last = Reading(level: next.level, muted: next.muted)
+        notices.post(.volume(level: Double(next.level), isMuted: next.muted))
+        return true
+    }
+
+    private func write<T: BitwiseCopyable>(_ address: inout AudioObjectPropertyAddress, _ value: T) -> Bool {
+        var value = value
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<T>.size), &value) == noErr
+    }
+
     private func changed(_ id: AudioObjectID) {
         guard id == device, read(system, output, UInt32.self) == id,
               let level = read(id, property(kAudioHardwareServiceDeviceProperty_VirtualMainVolume), Float.self),
@@ -107,7 +136,8 @@ import NotchCore
         let isMuted = read(id, property(kAudioDevicePropertyMute), UInt32.self).map { $0 != 0 } ?? last?.muted ?? false
         let current = Reading(level: min(1, max(0, level)), muted: isMuted)
         defer { last = current }
-        guard let last, last != current, .now >= settleUntil else { return }
+        guard let last, .now >= settleUntil,
+              last.muted != current.muted || abs(last.level - current.level) > 0.00001 else { return }
         notices.post(.volume(level: Double(current.level), isMuted: current.muted))
     }
 

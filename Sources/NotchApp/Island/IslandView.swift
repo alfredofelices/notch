@@ -81,6 +81,18 @@ struct IslandView: View {
                     .frame(width: geometry.wideCompactSize.width, height: geometry.wideCompactSize.height)
                     .transition(.opacity)
             }
+        case .compact(.request):
+            if let request = model.request {
+                CompactRequestView(request: request, wingWidth: IslandGeometry.wideWingWidth)
+                    .frame(width: geometry.wideCompactSize.width, height: geometry.wideCompactSize.height)
+                    .transition(.opacity)
+            }
+        case .compact(.recording):
+            if let since = model.recordingSince {
+                CompactRecordingView(startedAt: since, wingWidth: IslandGeometry.wideWingWidth)
+                    .frame(width: geometry.wideCompactSize.width, height: geometry.wideCompactSize.height)
+                    .transition(.opacity)
+            }
         case .notice:
             if let notice = model.notice {
                 NoticeView(notice: notice, wingWidth: IslandGeometry.noticeWingWidth)
@@ -120,13 +132,15 @@ struct IslandView: View {
         case .music: MusicBall(source: source, size: size)
         case .timer: if let timer = model.timer { TimerBall(timer: timer, size: size) }
         case .agent: if let agent = model.agent { AgentBall(session: agent, count: system.agents.sessions.count, size: size) }
+        case .request: if let request = model.request { RequestBall(request: request, count: system.requests.requests.count, size: size) }
+        case .recording: RecordingDot().frame(width: size * 0.4, height: size * 0.4).accessibilityLabel("Recording")
         }
     }
 
     private var topInset: CGFloat { geometry.hasPhysicalNotch ? geometry.idleSize.height : 0 }
 
     private var expanded: some View {
-        let pages = IslandPage.available(source: source, system: system)
+        let pages = IslandPage.available(source: source, system: system, kept: model.keptPages)
         let current = pages.contains(model.page) ? model.page : pages[0]
         let size = IslandGeometry.expandedSize
         return Group {
@@ -148,8 +162,9 @@ struct IslandView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.onOwnDrag) { model.onOwnDrag($0) }
         .onChange(of: pages) { if !pages.contains(model.page) { model.page = pages[0] } }
-        .task(id: current) { await follow(current) }
+        .task(id: [current.hashValue, system.recorder.isRecording ? 1 : 0]) { await follow(current) }
         .onChange(of: current, initial: true) { if current == .status { system.weather.refreshIfStale() } }
         .overlay(alignment: .bottom) {
             if pages.count > 1 { PageDots(pages: pages, current: current) { model.page = $0 } }
@@ -158,9 +173,14 @@ struct IslandView: View {
 
     @ViewBuilder private func page(_ page: IslandPage) -> some View {
         switch page {
+        case .requests:
+            RequestPageView(requests: system.requests.requests, topInset: topInset,
+                            answer: { system.requests.answer($0, with: $1) }, leave: { system.requests.leave($0) })
         case .player: player
         case .timers: TimerPageView(timers: system.timers.timers, topInset: topInset) { Self.openClock() }
         case .agents: AgentPageView(sessions: system.agents.sessions, topInset: topInset) { system.agents.openHost(of: $0) }
+        case .tray: TrayPageView(tray: system.tray, drop: model.drop, topInset: topInset)
+        case .recorder: recorder
         case .usage: UsagePageView(week: system.usage.week, topInset: topInset)
         case .mac: MacPageView(processor: system.mac.processor, memory: system.mac.memory, disk: system.mac.disk, topInset: topInset)
         case .status: status
@@ -170,6 +190,13 @@ struct IslandView: View {
     /// Measures only what is on screen, and for as long as it is.
     private func follow(_ page: IslandPage) async {
         switch page {
+        case .tray: system.tray.refresh()
+        case .recorder:
+            await system.recorder.reload()
+            while !Task.isCancelled, system.recorder.isRecording {
+                system.recorder.measure()
+                try? await Task.sleep(for: .milliseconds(80))
+            }
         case .usage:
             while !Task.isCancelled {
                 await system.usage.refresh()
@@ -205,6 +232,15 @@ struct IslandView: View {
         }
     }
 
+    private var recorder: some View {
+        let recorder = system.recorder
+        return RecorderPageView(
+            content: .init(startedAt: recorder.startedAt, levels: recorder.levels, recordings: recorder.recordings,
+                           playing: recorder.playing, problem: recorder.problem, isDenied: recorder.isDenied),
+            topInset: topInset, toggle: recorder.toggle, play: recorder.togglePlaying, delete: recorder.delete,
+            showFolder: recorder.showFolder, openPrivacySettings: recorder.openPrivacySettings)
+    }
+
     private var status: some View {
         StatusPageView(battery: system.power.battery, weather: system.weather.report, hasCity: system.weather.city != nil,
                        isWeatherUnavailable: system.weather.isUnavailable, topInset: topInset)
@@ -226,9 +262,12 @@ private struct PageDots: View {
 
     private func dot(_ target: IslandPage) -> some View {
         let label = switch target {
+        case .requests: "Waiting for your answer"
         case .player: "Player"
         case .timers: "Timers"
         case .agents: "Coding assistants"
+        case .tray: "Files"
+        case .recorder: "Voice recorder"
         case .usage: "Token usage"
         case .mac: "This Mac"
         case .status: "Weather and battery"
