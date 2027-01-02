@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 private let home = URL(filePath: "/Users/test")
-private let hook = ClaudeHook(socket: home.appending(path: "Library/Application Support/Notch/agents.sock"), home: home)
+private let hook = AgentHook(socket: home.appending(path: "Library/Application Support/Notch/agents.sock"), home: home)
 
 private func groups(_ data: Data) throws -> [Record] {
     let root = try #require(try JSONSerialization.jsonObject(with: data) as? Record)
@@ -71,4 +71,17 @@ func invalidSettingsAreRejected(_ source: String) {
     let value = try #require(try JSONSerialization.jsonObject(with: removed) as? Record)
     #expect(value["model"] as? String == "second")
     #expect((value["hooks"] as? Record)?.isEmpty == true)
+}
+
+@Test func codexHookDefinitionIsStable() throws {
+    let codex = AgentHook(socket: home.appending(path: "Library/Application Support/Notch/agents.sock"), kind: .codex, home: home)
+    let installed = try codex.updating(Data("{}".utf8), install: true)
+    let group = try #require(try groups(installed).first)
+    #expect(AgentRequest.encode(group) == codex.definition)
+    #expect(codex.definition != hook.definition)
+    #expect(group["matcher"] as? String == "*")
+    let entry = try #require((group["hooks"] as? [Record])?.first)
+    #expect(entry["timeout"] as? Int == 35)
+    #expect(entry["command"] as? String == #"/usr/bin/curl -s -m 30 -H Expect: --unix-socket "$HOME/Library/Application Support/Notch/agents.sock" --data-binary @- http://notch/codex || true"#)
+    #expect(try codex.updating(installed, install: true) == installed)
 }

@@ -5,18 +5,22 @@ import Observation
 @MainActor @Observable final class AgentRequestService {
     private(set) var requests: [AgentRequest] = []
     private(set) var problem: String?
+    private(set) var awaitsCodexTrust = false
     private let server: RequestServer
     private var running = false
 
     init(socket: URL = URL.applicationSupportDirectory.appending(path: "Notch/agents.sock"),
-         settings: URL = URL.homeDirectory.appending(path: ".claude/settings.json")) {
-        server = RequestServer(socket: socket, settings: settings)
+         settings: URL = URL.homeDirectory.appending(path: ".claude/settings.json"),
+         codexHooks: URL = URL.homeDirectory.appending(path: ".codex/hooks.json"),
+         defaults: UserDefaults = .standard) {
+        server = RequestServer(socket: socket, settings: settings, codexHooks: codexHooks, defaults: defaults)
     }
 
     func start() {
         running = true
-        server.start { [weak self] requests, problem in
+        server.start { [weak self] requests, problem, awaitsTrust in
             guard let self, running else { return }
+            self.awaitsCodexTrust = awaitsTrust
             self.requests = requests
             self.problem = problem
         }
@@ -24,6 +28,7 @@ import Observation
 
     func stop() {
         running = false
+        awaitsCodexTrust = false
         requests = []
         problem = nil
         server.stop()
@@ -47,19 +52,23 @@ import Observation
 
 /// The listener, clients and transcript callbacks all run on the same queue.
 private final class RequestServer: @unchecked Sendable {
-    typealias Publish = @MainActor @Sendable ([AgentRequest], String?) -> Void
+    typealias Publish = @MainActor @Sendable ([AgentRequest], String?, Bool) -> Void
     private let queue = DispatchQueue(label: "notch.requests", qos: .userInitiated)
     private let socket: URL
-    private let settings: ClaudeSettings
+    private let claude: HookSettings
+    private let codex: HookSettings
+    private var awaitsTrust = false
+    private let receivedKey = "NotchReceivedCodexHook"
     private var listener: RequestSocket?
     private var clients: [UUID: RequestClient] = [:]
     private var requests: [AgentRequest] = []
     private var publish: Publish?
     private var problem: String?
 
-    init(socket: URL, settings: URL) {
+    init(socket: URL, settings: URL, codexHooks: URL, defaults: UserDefaults) {
         self.socket = socket
-        self.settings = ClaudeSettings(url: settings, hook: ClaudeHook(socket: socket))
+        claude = HookSettings(url: settings, hook: AgentHook(socket: socket), defaults: defaults)
+        codex = HookSettings(url: codexHooks, hook: AgentHook(socket: socket, kind: .codex), defaults: defaults)
     }
 
     func start(_ publish: @escaping Publish) {
@@ -76,9 +85,9 @@ private final class RequestServer: @unchecked Sendable {
                         self.clients[client.id] = client
                     }
                 }
-                try settings.update(install: true)
+                configure(install: true)
             } catch {
-                problem = listener == nil ? "Cannot open the agent socket." : "Cannot update Claude’s settings.json."
+                problem = "Cannot open the agent socket."
             }
             update()
         }
@@ -96,13 +105,22 @@ private final class RequestServer: @unchecked Sendable {
 
     func uninstall(_ done: @escaping @MainActor @Sendable (String?) -> Void) {
         queue.async { [self] in
-            do {
-                try settings.update(install: false)
-                DispatchQueue.main.async { done(nil) }
-            } catch {
-                DispatchQueue.main.async { done("Cannot update Claude’s settings.json.") }
-            }
+            configure(install: false)
+            DispatchQueue.main.async { [problem] in done(problem) }
         }
+    }
+
+    private func configure(install: Bool) {
+        var errors: [String] = []
+        do { try claude.update(install: install) }
+        catch { errors.append("Claude’s settings.json") }
+        awaitsTrust = false
+        do {
+            if try codex.update(install: install) {
+                awaitsTrust = codex.defaults.data(forKey: receivedKey) != codex.hook.definition
+            }
+        } catch { errors.append("Codex’s hooks.json") }
+        problem = errors.isEmpty ? nil : "Cannot update " + errors.joined(separator: " or ") + "."
     }
 
     func reply(_ id: UUID, _ data: Data?) {
@@ -116,9 +134,13 @@ private final class RequestServer: @unchecked Sendable {
             update()
             return
         }
+        if request.kind == .codex && awaitsTrust {
+            codex.defaults.set(codex.hook.definition, forKey: receivedKey)
+            awaitsTrust = false
+        }
         guard requests.count < 12 else { client.reply(nil); return }
         requests.append(request)
-        if let path = request.transcriptPath, path.hasPrefix("/") {
+        if request.kind == .claudeCode, let path = request.transcriptPath, path.hasPrefix("/") {
             client.transcript = TranscriptWatch(path: path, request: request, queue: queue) { [weak client] in
                 client?.reply(nil)
             }
@@ -128,6 +150,6 @@ private final class RequestServer: @unchecked Sendable {
     }
 
     private func update() {
-        DispatchQueue.main.async { [publish, requests, problem] in publish?(requests, problem) }
+        DispatchQueue.main.async { [publish, requests, problem, awaitsTrust] in publish?(requests, problem, awaitsTrust) }
     }
 }

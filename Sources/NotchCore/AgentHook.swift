@@ -1,10 +1,12 @@
 import Foundation
 
-public struct ClaudeHook: Sendable {
+public struct AgentHook: Sendable {
     private let path: String
     private let shellPath: String
+    public let kind: AgentKind
 
-    public init(socket: URL, home: URL = .homeDirectory) {
+    public init(socket: URL, kind: AgentKind = .claudeCode, home: URL = .homeDirectory) {
+        self.kind = kind
         path = socket.path
         shellPath = path.hasPrefix(home.path + "/") ? "$HOME" + path.dropFirst(home.path.count) : path
     }
@@ -15,11 +17,33 @@ public struct ClaudeHook: Sendable {
         return "\"\(prefix)\(escaped)\""
     }
 
-    private var command: String {
-        "/usr/bin/curl -s -m 590 -H Expect: --unix-socket \(quotedPath) --data-binary @- http://notch/claude || true"
+    private var group: Record {
+        let endpoint = kind == .codex ? "codex" : "claude"
+        let timeout = kind == .codex ? 35 : 600
+        let limit = kind == .codex ? 30 : 590
+        let command = "/usr/bin/curl -s -m \(limit) -H Expect: --unix-socket \(quotedPath) --data-binary @- http://notch/\(endpoint) || true"
+        let hook: Record = ["type": "command", "command": command, "timeout": timeout]
+        return ["matcher": "*", "hooks": [hook]]
+    }
+
+    /// The trust reminder applies only to the same command, matcher and timeout.
+    public var definition: Data {
+        AgentRequest.encode(group) ?? Data()
     }
 
     private enum Failure: Error { case invalid }
+
+    private func isOurs(_ hook: Record) throws -> Bool {
+        guard let type = hook["type"] as? String else { throw Failure.invalid }
+        guard type == "command" else { return false }
+        guard let command = hook["command"] as? String else { throw Failure.invalid }
+        let paths = [quotedPath, shellPath, path, "'\(shellPath)'", "'\(path)'", "\"\(path)\""]
+        return paths.contains { value in
+            let argument = NSRegularExpression.escapedPattern(for: value)
+            return command.range(of: #"(?:^|\s)--unix-socket(?:\s+|=)"# + argument + #"(?:\s|$)"#,
+                                 options: .regularExpression) != nil
+        }
+    }
 
     /// The original settings tell us which empty containers belong to the user.
     public func updating(_ data: Data, install: Bool, original: Data? = nil) throws -> Data {
@@ -30,39 +54,27 @@ public struct ClaudeHook: Sendable {
         let hadHooks = root["hooks"] != nil
         let hadEvent = events["PermissionRequest"] != nil
         var kept: [Record] = []
-        var found = false
+        var insertion: Int?
         for var group in groups {
             guard (group["matcher"] ?? "") is String, let hooks = group["hooks"] as? [Record] else { throw Failure.invalid }
-            let others = try hooks.filter { hook in
-                guard let type = hook["type"] as? String else { throw Failure.invalid }
-                guard type == "command" else { return true }
-                guard let value = hook["command"] as? String else { throw Failure.invalid }
-                guard value.contains("--unix-socket") else { return true }
-                return ![quotedPath, shellPath, path].contains { socket in
-                    [" ", "'", "\""].contains { prefix in
-                        let token = prefix + socket
-                        return value.hasSuffix(token) || [" ", "'", "\"", "\n"].contains { value.contains(token + $0) }
-                    }
-                }
-            }
+            let others = try hooks.filter { try !isOurs($0) }
             if hooks.count != others.count {
-                found = true
+                if insertion == nil { insertion = kept.count }
                 if others.isEmpty { continue }
                 group["hooks"] = others
             }
             kept.append(group)
         }
         if install {
-            let hook: Record = ["type": "command", "command": command, "timeout": 600]
-            kept.append(["matcher": "*", "hooks": [hook]] as Record)
-        } else if !found { return data }
+            kept.insert(group, at: insertion ?? kept.count)
+        } else if insertion == nil { return data }
 
         let baseline = original.flatMap { try? JSONSerialization.jsonObject(with: $0) as? Record }
         let oldEvents = baseline?["hooks"] as? Record
         events["PermissionRequest"] = kept.isEmpty && oldEvents?["PermissionRequest"] == nil ? nil : kept
         root["hooks"] = events.isEmpty && oldEvents == nil ? nil : events
         if (previous as NSDictionary).isEqual(to: root) { return data }
-        if let baseline, (baseline as NSDictionary).isEqual(to: root), let original { return original }
+        if let baseline, let original, AgentRequest.encode(baseline) == AgentRequest.encode(root) { return original }
 
         // Keep the user's formatting for the common case of adding one new key.
         if install, !hadEvent, var text = String(data: data, encoding: .utf8) {

@@ -8,9 +8,11 @@ final class RequestClient: @unchecked Sendable {
     private let file: FileHandle
     private let reader: DispatchSourceRead
     private var writer: DispatchSourceWrite?
+    private let accepted = DispatchTime.now()
     private let timer: DispatchSourceTimer
     private var buffer = Data()
     private var length: Int?
+    private var kind: AgentKind = .claudeCode
     private var waiting = false
     private let changed: @Sendable (RequestClient, AgentRequest?) -> Void
     var transcript: TranscriptWatch?
@@ -46,23 +48,31 @@ final class RequestClient: @unchecked Sendable {
                 if buffer.count > 16384 { reply(nil) }
                 return
             }
-            guard end.lowerBound <= 16384, let size = Self.contentLength(buffer[..<end.lowerBound]),
+            guard end.lowerBound <= 16384, let (endpoint, size) = Self.header(buffer[..<end.lowerBound]),
                   (1...8_388_608).contains(size) else { reply(nil); return }
+            kind = endpoint
             length = size
             buffer.removeSubrange(..<end.upperBound)
         }
         guard let length, buffer.count >= length else { return }
-        guard buffer.count == length, let request = AgentRequest(hook: buffer, kind: .claudeCode, id: id)
+        guard buffer.count == length, let request = AgentRequest(hook: buffer, kind: kind, id: id)
         else { reply(nil); return }
         buffer = Data()
         waiting = true
-        timer.schedule(deadline: .now() + 575)
+        // Codex only presents its own dialog after this hook exits.
+        timer.setEventHandler { [weak self] in self?.reply(nil) }
+        timer.schedule(deadline: accepted + (kind == .codex ? 28 : 575))
         changed(self, request)
     }
 
-    private static func contentLength(_ header: Data) -> Int? {
+    private static func header(_ header: Data) -> (AgentKind, Int)? {
         let lines = String(decoding: header, as: UTF8.self).components(separatedBy: "\r\n")
-        guard lines.first == "POST /claude HTTP/1.1" else { return nil }
+        let kind: AgentKind
+        switch lines.first {
+        case "POST /claude HTTP/1.1": kind = .claudeCode
+        case "POST /codex HTTP/1.1": kind = .codex
+        default: return nil
+        }
         var length: Int?
         for line in lines.dropFirst() {
             let pair = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
@@ -72,7 +82,7 @@ final class RequestClient: @unchecked Sendable {
                 length = size
             }
         }
-        return length
+        return length.map { (kind, $0) }
     }
 
     func reply(_ body: Data?) {
@@ -81,6 +91,7 @@ final class RequestClient: @unchecked Sendable {
         reader.cancel()
         buffer = Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body?.count ?? 0)\r\nConnection: close\r\n\r\n".utf8)
         if let body { buffer.append(body) }
+        timer.setEventHandler { [weak self] in self?.close() }
         timer.schedule(deadline: .now() + 5)
         let source = DispatchSource.makeWriteSource(fileDescriptor: file.fileDescriptor, queue: queue)
         source.setCancelHandler { [file] in _ = file }

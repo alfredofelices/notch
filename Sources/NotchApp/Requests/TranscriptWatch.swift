@@ -27,7 +27,7 @@ final class TranscriptWatch: @unchecked Sendable {
             guard errno == ENOENT else { return }
             let parent = open((path as NSString).deletingLastPathComponent, O_EVTONLY | O_DIRECTORY)
             guard parent >= 0 else { return }
-            watch(parent) { [weak self] in self?.start() }
+            watch(FileHandle(fileDescriptor: parent, closeOnDealloc: true)) { [weak self] in self?.start() }
             if access(path, F_OK) == 0 { start() }
             return
         }
@@ -36,18 +36,17 @@ final class TranscriptWatch: @unchecked Sendable {
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return }
         parser = RequestTranscript(request)
         offset = 0
-        watch(fd) { [weak self] in
+        watch(file) { [weak self] in
             guard let self, let source else { return }
             if !source.data.intersection([.rename, .delete]).isEmpty { start() }
             else { read(file, initial: false) }
         }
-        source?.setCancelHandler { [file] in _ = file }
         read(file, initial: true)
     }
 
-    private func watch(_ fd: Int32, changed: @escaping @Sendable () -> Void) {
-        let events = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: queue)
-        events.setCancelHandler { close(fd) }
+    private func watch(_ file: FileHandle, changed: @escaping @Sendable () -> Void) {
+        let events = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file.fileDescriptor, eventMask: [.write, .rename, .delete], queue: queue)
+        events.setCancelHandler { _ = file }
         events.setEventHandler(handler: changed)
         source = events
         events.resume()
