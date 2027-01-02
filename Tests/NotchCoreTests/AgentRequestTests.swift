@@ -9,7 +9,8 @@ private func request(_ tool: String, _ input: [String: Any], event: String = "Pe
 }
 
 private func decision(_ data: Data?) throws -> [String: Any] {
-    let root = try #require(try JSONSerialization.jsonObject(with: #require(data)) as? [String: Any])
+    let data = try #require(data)
+    let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     let output = try #require(root["hookSpecificOutput"] as? [String: Any])
     #expect(output["hookEventName"] as? String == "PermissionRequest")
     return try #require(output["decision"] as? [String: Any])
