@@ -47,7 +47,7 @@ struct RecorderPageView: View {
         } else if content.isDenied {
             VStack(alignment: .leading, spacing: 7) {
                 message("Notch may not use the microphone")
-                Button("Open Settings", action: openPrivacySettings).buttonStyle(PillButtonStyle())
+                Button("Open Settings", action: openPrivacySettings).buttonStyle(ChipButtonStyle())
             }
         } else if content.recordings.isEmpty {
             message(content.problem ?? "Click to record a voice note")
@@ -163,7 +163,7 @@ struct RecordingDot: NSViewRepresentable {
     }
 }
 
-private final class RecordingDotView: PulsingNSView {
+final class RecordingDotView: PulsingNSView {
     private let dot = CAShapeLayer()
 
     override init() {

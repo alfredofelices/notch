@@ -1,7 +1,7 @@
 import AppKit
 import NotchCore
 import Observation
-import QuickLookThumbnailing
+@preconcurrency import QuickLookThumbnailing
 
 /// Keeps the files dropped on the island, also after Notch is opened again.
 @MainActor @Observable final class TrayService {

@@ -13,6 +13,8 @@ import Testing
     preferences.look = .glass
     preferences.noticesVolume = false
     preferences.hasSeenWelcome = true
+    #expect(!preferences.replacesSystemHUD)
+    preferences.replacesSystemHUD = true
 
     let reloaded = Preferences(defaults: defaults)
     #expect(reloaded.look == .glass)
@@ -22,6 +24,7 @@ import Testing
     reloaded.reset()
     let fresh = Preferences(defaults: defaults)
     #expect(fresh.look == .dark)
+    #expect(!fresh.replacesSystemHUD)
     #expect(fresh.noticesVolume)
     #expect(fresh.hasSeenWelcome)
 }

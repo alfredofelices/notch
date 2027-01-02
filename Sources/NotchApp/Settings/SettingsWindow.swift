@@ -123,6 +123,10 @@ private struct SettingsView: View {
                 RowTitle("Open on hover", "When off, click the island to open it.")
             }
             Divider()
+            Toggle(isOn: $preferences.swipesSongs) {
+                RowTitle("Swipe to change song", "Two fingers left or right on the closed island. It then opens on hover a little later.")
+            }
+            Divider()
             Picker(selection: $preferences.pausedMusic) {
                 Text("Hide at once").tag(PausedMusic.hideAtOnce)
                 Text("10 seconds").tag(PausedMusic.tenSeconds)
@@ -168,6 +172,14 @@ private struct SettingsView: View {
             Divider()
             Toggle(isOn: $preferences.showsMac) {
                 RowTitle("This Mac", "A page with processor, memory and disk.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.showsTray) {
+                RowTitle("Files", "Drag files to the island to keep them at hand. The originals stay where they are.")
+            }
+            Divider()
+            Toggle(isOn: $preferences.showsRecorder) {
+                RowTitle("Voice recorder", "Saves to Notch Recordings in your Music folder. Uses the microphone only while recording.")
             }
         }
     }

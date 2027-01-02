@@ -74,7 +74,7 @@ final class DragHandleView: NSView {
 
 /// Outlives the view, which goes away when the island closes during the drag.
 final class DragSource: NSObject, NSDraggingSource {
-    static var current: DragSource?
+    @MainActor static var current: DragSource?
     private let onOwnDrag: @MainActor (OwnDrag) -> Void
 
     init(onOwnDrag: @escaping @MainActor (OwnDrag) -> Void) { self.onOwnDrag = onOwnDrag }

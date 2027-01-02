@@ -11,6 +11,8 @@ import Observation
     let agents: AgentMonitor
     let usage = UsageMonitor()
     let mac = MacMonitor()
+    let tray = TrayService()
+    let recorder = VoiceRecorder()
     private let volume: VolumeMonitor
     private let brightness: BrightnessMonitor
     private let headphones: HeadphoneMonitor
@@ -58,6 +60,7 @@ import Observation
         headphones.stop()
         timers.stop()
         agents.stop()
+        recorder.shutDown()
         notices.clear()
     }
 }

@@ -63,6 +63,8 @@ public enum IslandWidth: String, CaseIterable, Sendable {
     public var noticesPower: Bool { didSet { save(noticesPower, "noticesPower") } }
     public var noticesHeadphones: Bool { didSet { save(noticesHeadphones, "noticesHeadphones") } }
     public var noticesVolume: Bool { didSet { save(noticesVolume, "noticesVolume") } }
+    /// Takes the volume and brightness keys, so that macOS does not show its own display. Needs Accessibility.
+    public var replacesSystemHUD: Bool { didSet { save(replacesSystemHUD, "replacesSystemHUD") } }
     public var noticesBrightness: Bool { didSet { save(noticesBrightness, "noticesBrightness") } }
     public var noticesAgents: Bool { didSet { save(noticesAgents, "noticesAgents") } }
 
@@ -101,6 +103,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         noticesHeadphones = flag("noticesHeadphones", true)
         noticesVolume = flag("noticesVolume", true)
         noticesBrightness = flag("noticesBrightness", true)
+        replacesSystemHUD = flag("replacesSystemHUD", false)
         noticesAgents = flag("noticesAgents", true)
         showsLockPlayer = flag("showsLockPlayer", true)
         showsLockWidgets = flag("showsLockWidgets", true)
@@ -130,6 +133,7 @@ public enum IslandWidth: String, CaseIterable, Sendable {
         noticesHeadphones = true
         noticesVolume = true
         noticesBrightness = true
+        replacesSystemHUD = false
         noticesAgents = true
         showsLockPlayer = true
         showsLockWidgets = true

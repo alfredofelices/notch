@@ -30,6 +30,9 @@ import SwiftUI
         let host = IslandHostingView(rootView: IslandView(model: model, source: source, system: system, geometry: geometry))
         host.onPointerMoved = { [weak pointer] in pointer?.evaluate() }
         host.onSwipe = { [weak self] in self?.swipe($0) }
+        host.onSwipeTouch = { [weak self] in self?.send($0) }
+        host.onFilesOver = { [weak self] in self?.filesOver() ?? false }
+        host.onFilesDropped = { [tray = system.tray] in tray.receive($0) }
         panel.contentView = host
         panel.setFrame(geometry.panelFrame, display: false)
         panel.onLeftMouseDown = { [weak self] in self?.leftMouseDown(at: $0) ?? false }
@@ -38,6 +41,16 @@ import SwiftUI
             geometry.contains($0, size: model.presentation.size(in: geometry), cornerRadius: model.presentation.bottomRadius)
         }
         pointer.ballTest = { [weak self] in self?.ball(at: $0) != nil }
+        pointer.dropTest = { [weak self] in self?.acceptsFiles(at: $0) ?? false }
+        pointer.onFilesEntered = { [weak self] in
+            self?.requestedPage = .tray
+            self?.model.isDropTarget = true
+            self?.send(.clicked)
+        }
+        model.onOwnDrag = { [weak pointer] phase in
+            if phase == .began { pointer?.releasePress() }
+            pointer?.evaluate()
+        }
         pointer.onChange = { [weak self] isInside in
             guard let self else { return }
             // Returning to an island that is about to close always keeps it open.
@@ -118,7 +131,7 @@ import SwiftUI
         switch state.handle(event) {
         case .none: break
         case .cancelTimers: cancelTimer()
-        case .startHoverTimer: startTimer(IslandState.hoverDelay, then: .hoverElapsed)
+        case .startHoverTimer: startTimer(canSwipeSongs ? IslandState.swipeableHoverDelay : IslandState.hoverDelay, then: .hoverElapsed)
         case .startGraceTimer: startTimer(IslandState.graceDelay, then: .collapseElapsed)
         case .startCollapseTimer: startTimer(IslandState.collapseDelay, then: .collapseElapsed)
         }
@@ -140,9 +153,16 @@ import SwiftUI
         timer = nil
     }
 
+    private var canSwipeSongs: Bool { system.preferences.swipesSongs && music.isShown && source.track != nil }
+
     private func swipe(_ direction: SwipeDetector.Direction) {
-        guard state.isExpanded, !model.isInteracting else { return }
-        let pages = IslandPage.available(source: source, system: system)
+        guard state.isExpanded else {
+            guard canSwipeSongs else { return }
+            Haptics.tap(system.preferences.haptics)
+            return direction == .forward ? source.next() : source.previous()
+        }
+        guard !model.isInteracting else { return }
+        let pages = IslandPage.available(source: source, system: system, isDropTarget: model.isDropTarget)
         let index = (pages.firstIndex(of: model.page) ?? 0) + (direction == .forward ? 1 : -1)
         guard pages.indices.contains(index) else { return }
         Haptics.tap(system.preferences.haptics)
@@ -152,23 +172,46 @@ import SwiftUI
         }
     }
 
+    /// A little larger than the island, which is a small target for a drag.
+    private func acceptsFiles(at point: CGPoint) -> Bool {
+        guard system.preferences.showsTray else { return false }
+        let size = model.presentation.size(in: geometry)
+        return geometry.islandRect(for: size).insetBy(dx: -24, dy: -14).contains(point) || geometry.contains(point, size: size)
+    }
+
+    private func filesOver() -> Bool {
+        guard system.preferences.showsTray, state.isExpanded, pointer.isInside else { return false }
+        if model.page != .tray || !model.isDropTarget {
+            model.isDropTarget = true
+            withAnimation(IslandMotion.open) { model.page = .tray }
+        }
+        return true
+    }
+
     /// Observation reports only the next change, and before it happens, so read again on the next turn.
     private func observe() {
         guard !isClosed else { return }
-        let (notice, timer, agent, _) = withObservationTracking {
+        let (notice, timer, agent, recordingSince, _) = withObservationTracking {
             (system.notices.current, system.timers.timers.first, ActivityArbiter.leading(system.agents.sessions),
-             (system.preferences.showsBalls, music.isShown))
+             system.recorder.startedAt, (system.preferences.showsBalls, music.isShown))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
         if let notice { model.notice = notice }
         if let timer, timer != model.timer { model.timer = timer }
         if let agent, agent != model.agent { model.agent = agent }
+        if let recordingSince { model.recordingSince = recordingSince }
         updatePresentation()
     }
 
     private var ranking: [LiveActivity] {
-        ActivityArbiter.ranking(hasMusic: music.isShown, timers: system.timers.timers, agents: system.agents.sessions)
+        ActivityArbiter.ranking(hasMusic: music.isShown, timers: system.timers.timers, agents: system.agents.sessions,
+                                 isRecording: system.recorder.isRecording)
+    }
+
+    private var fallbackPage: IslandPage {
+        if system.preferences.showsTray, !system.tray.list.items.isEmpty { return .tray }
+        return source.track == nil ? .status : .player
     }
 
     private func ball(at point: CGPoint) -> LiveActivity? {
@@ -185,7 +228,7 @@ import SwiftUI
         guard next != model.presentation || balls != model.balls else { return }
         if next == .expanded, model.presentation != .expanded {
             Haptics.tap(system.preferences.haptics)
-            model.page = requestedPage ?? ranking.first.map { IslandPage($0) } ?? (source.track == nil ? .status : .player)
+            model.page = requestedPage ?? ranking.first.map { IslandPage($0) } ?? fallbackPage
         }
         requestedPage = nil
         let grows = next.size(in: geometry).width > model.presentation.size(in: geometry).width
@@ -193,6 +236,7 @@ import SwiftUI
         withAnimation(reduceMotion ? IslandMotion.reduced : grows ? IslandMotion.open : IslandMotion.close) {
             model.presentation = next
             model.balls = balls
+            if next != .expanded { model.isDropTarget = false }
         }
         pointer.evaluate() // The hit area just changed under a pointer that may not move.
     }

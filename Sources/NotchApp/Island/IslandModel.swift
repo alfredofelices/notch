@@ -20,22 +20,26 @@ enum IslandPresentation: Hashable {
 
 /// The pages of the expanded island, in swipe order.
 enum IslandPage: Hashable {
-    case player, timers, agents, usage, mac, status
+    case player, timers, agents, tray, recorder, usage, mac, status
 
     init(_ activity: LiveActivity) {
         self = switch activity {
         case .music: .player
         case .timer: .timers
         case .agent: .agents
+        case .recording: .recorder
         }
     }
 
     /// The pages that have something to show. Never empty.
-    @MainActor static func available(source: any NowPlayingSource, system: SystemServices) -> [IslandPage] {
+    @MainActor static func available(source: any NowPlayingSource, system: SystemServices, isDropTarget: Bool) -> [IslandPage] {
         var pages: [IslandPage] = []
         if source.track != nil || source.health == .unavailable { pages.append(.player) }
         if !system.timers.timers.isEmpty { pages.append(.timers) }
         if !system.agents.sessions.isEmpty { pages.append(.agents) }
+        if isDropTarget || system.preferences.showsTray && !system.tray.list.items.isEmpty { pages.append(.tray) }
+        // Never hidden while the microphone is on.
+        if system.preferences.showsRecorder || system.recorder.isRecording { pages.append(.recorder) }
         if system.preferences.showsUsage, system.usage.isAvailable { pages.append(.usage) }
         if system.preferences.showsMac { pages.append(.mac) }
         return pages + [.status]
@@ -50,12 +54,16 @@ enum IslandPage: Hashable {
     /// These two are kept after their activity ends, for the same reason.
     var timer: ClockTimer?
     var agent: AgentSession?
+    var recordingSince: Date?
+    /// Files are being dragged to the island, or just were.
+    var isDropTarget = false
     /// Beside the closed island: the first on the right, the second on the left.
     var balls: [LiveActivity] = []
     var page = IslandPage.player
     var isInteracting = false {
         didSet { if isInteracting != oldValue { onInteractionChange?(isInteracting) } }
     }
+    @ObservationIgnored var onOwnDrag: (OwnDrag) -> Void = { _ in }
     @ObservationIgnored var onInteractionChange: ((Bool) -> Void)?
 }
 

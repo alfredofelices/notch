@@ -11,7 +11,7 @@ import AppKit
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         EditMenu.install()
-        statusItem = StatusItem(source: source, weather: system.weather) { [weak self] in self?.settings.show() }
+        statusItem = StatusItem(source: source, weather: system.weather, recorder: system.recorder) { [weak self] in self?.settings.show() }
         displays = DisplayManager(source: source, system: system)
         lockScreen = LockScreenController(source: source, system: system)
         source.start()

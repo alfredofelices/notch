@@ -14,10 +14,13 @@ import NotchCore
     private let trackLine = NSMenuItem(title: "Nothing playing", action: nil, keyEquivalent: "")
     private var transportItems: [NSMenuItem] = []
     private var loginMenuItem: NSMenuItem?
+    private var recordMenuItem: NSMenuItem?
+    private let recorder: VoiceRecorder
 
-    init(source: any NowPlayingSource, weather: WeatherService, showSettings: @escaping () -> Void) {
+    init(source: any NowPlayingSource, weather: WeatherService, recorder: VoiceRecorder, showSettings: @escaping () -> Void) {
         self.source = source
         self.weather = weather
+        self.recorder = recorder
         self.showSettings = showSettings
         super.init()
         item.button?.image = NSImage(systemSymbolName: "capsule.tophalf.filled", accessibilityDescription: "Notch")
@@ -34,6 +37,7 @@ import NotchCore
             addItem("Previous", #selector(previous), to: menu),
         ]
         menu.addItem(.separator())
+        recordMenuItem = addItem("Start Recording", #selector(toggleRecording), to: menu)
         weatherMenuItem = addItem("Set Weather City…", #selector(chooseCity), to: menu)
         loginMenuItem = addItem("Launch at Login", #selector(toggleLaunchAtLogin), to: menu)
         addItem("Settings…", #selector(openSettings), to: menu).keyEquivalent = ","
@@ -46,6 +50,7 @@ import NotchCore
     func menuNeedsUpdate(_ menu: NSMenu) {
         trackLine.title = trackTitle
         for menuItem in transportItems { menuItem.isEnabled = source.track != nil }
+        recordMenuItem?.title = recorder.isRecording ? "Stop Recording" : "Start Recording"
         weatherMenuItem?.title = weather.city.map { "Weather: \($0)…" } ?? "Set Weather City…"
         weatherMenuItem?.isEnabled = !isChoosingCity
         loginMenuItem?.state = loginItem.menuState
@@ -74,6 +79,7 @@ import NotchCore
     @objc private func togglePlayPause() { source.togglePlayPause() }
     @objc private func next() { source.next() }
     @objc private func previous() { source.previous() }
+    @objc private func toggleRecording() { recorder.toggle() }
     @objc private func toggleLaunchAtLogin() { loginItem.toggle() }
 
     @objc private func chooseCity() {

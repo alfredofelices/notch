@@ -61,7 +61,7 @@ struct TrayPageView: View {
             Button("Clear") { tray.clear() }
                 .accessibilityHint("Empties the tray. Your files stay where they are.")
         }
-        .buttonStyle(PillButtonStyle())
+        .buttonStyle(ChipButtonStyle())
     }
 
     private var tiles: some View {
@@ -144,7 +144,7 @@ private struct TrayTile: View {
     }
 }
 
-struct PillButtonStyle: ButtonStyle {
+struct ChipButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
