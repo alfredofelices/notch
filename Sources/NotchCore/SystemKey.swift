@@ -8,9 +8,9 @@ public struct SystemKey: Sendable {
         public func level(from level: Float, fine: Bool) -> Float {
             guard self != .mute else { return level }
             let steps: Float = fine ? 64 : 16
-            // Some devices read back a grid point a few ulps to either side.
+            // Headphones round the level they are given. Without some slack, a key would lead to the same step forever.
             let scaled = level * steps
-            let position = abs(scaled - scaled.rounded()) < 0.0001 ? scaled.rounded() : scaled
+            let position = abs(scaled - scaled.rounded()) < 0.2 ? scaled.rounded() : scaled
             let next = self == .volumeUp || self == .brightnessUp
                 ? position.rounded(.down) + 1 : position.rounded(.up) - 1
             return min(1, max(0, next / steps))

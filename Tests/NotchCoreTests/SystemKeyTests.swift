@@ -43,3 +43,15 @@ import Testing
     #expect(SystemKey.Key.volumeUp.volume(from: 0, muted: true, fine: true) == (1 / 64, false))
     #expect(SystemKey.Key.volumeUp.volume(from: 1, muted: true, fine: false) == (1, false))
 }
+
+@Test func roundedLevelsNeverTrapAKey() {
+    // A device with its own 100 steps, as read back after each press.
+    var level: Float = 0
+    for _ in 0..<16 { level = (SystemKey.Key.volumeUp.level(from: level, fine: false) * 100).rounded() / 100 }
+    #expect(level == 1)
+    for _ in 0..<16 { level = (SystemKey.Key.volumeDown.level(from: level, fine: false) * 100).rounded() / 100 }
+    #expect(level == 0)
+    // A quarter step away from the grid still goes to the next full step.
+    #expect(SystemKey.Key.volumeUp.level(from: 9.25 / 16, fine: false) == 10.0 / 16)
+    #expect(SystemKey.Key.volumeDown.level(from: 9.25 / 16, fine: false) == 9.0 / 16)
+}

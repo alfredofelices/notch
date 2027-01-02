@@ -90,6 +90,7 @@ While your Mac is locked, anyone in front of it can see and control your music. 
 - The waveform is an animation. It does not follow the sound.
 - Token usage counts what is in the files on this Mac. The limits of your plan are not in them.
 - On a display without a notch, the island can cover the menus of an app that has many. Choose its width in **Settings → Appearance**.
+- macOS may forget the Accessibility and microphone permissions when you update Notch, because it is not notarized. If a feature stops, remove Notch from that list in System Settings and allow it again.
 - Codex does not say when it is waiting for you, so only Claude Code shows that.
 
 ## Build it yourself
