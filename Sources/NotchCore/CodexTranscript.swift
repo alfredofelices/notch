@@ -76,10 +76,36 @@ public final class CodexTranscript {
             if name == "update_plan", let args = payload["arguments"] as? String,
                let input = try? JSONSerialization.jsonObject(with: Data(args.utf8)) as? Record,
                let plan = input["plan"] as? [Record] {
-                session?.progress = plan.isEmpty ? nil : .init(
-                    done: plan.filter { $0["status"] as? String == "completed" }.count, total: plan.count)
+                session?.setPlan(plan.map { .init(title: $0["step"] as? String ?? "", state: .init($0["status"]) ?? .pending) })
+            } else if name == "exec", let script = payload["input"] as? String, let plan = Self.plan(inScript: script) {
+                session?.activity = activity(for: "update_plan")
+                session?.setPlan(plan)
             }
         default: break
         }
+    }
+
+    /// Newer versions call their tools from JavaScript, as in `tools.update_plan({plan: [{step: "…", status: "pending"}]})`.
+    /// `nil` unless the plan is written out in the call.
+    private static func plan(inScript script: String) -> [AgentSession.Step]? {
+        guard let call = script.range(of: "tools.update_plan(", options: .backwards) else { return nil }
+        let field = /(\w+)["']?\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|\]/.dotMatchesNewlines()
+        var steps: [AgentSession.Step] = []
+        var title: String?, state: AgentSession.Step.State?
+        for match in script[call.upperBound...].matches(of: field) {
+            // The end of the list.
+            guard let key = match.1, let quoted = match.2 else { return steps.isEmpty ? nil : steps }
+            let value = quoted.dropFirst().dropLast().replacing(/\\[nrt]/, with: " ").replacing(/\\(.)/) { $0.1 }
+            switch key {
+            case "step": title = String(value)
+            case "status": state = .init(String(value)) ?? .pending
+            default: continue
+            }
+            if let written = title, let known = state {
+                steps.append(.init(title: written, state: known))
+                (title, state) = (nil, nil)
+            }
+        }
+        return nil
     }
 }

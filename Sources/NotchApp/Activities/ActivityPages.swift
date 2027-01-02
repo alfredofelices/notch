@@ -40,13 +40,13 @@ struct AgentPageView: View {
                         let elapsed = now.timeIntervalSince(session.startedAt)
                         Group {
                             if sessions.count == 1 {
-                                AgentHero(session: session, elapsed: elapsed)
+                                AgentHero(session: session, elapsed: elapsed, showsNextStep: topInset == 0)
                             } else {
                                 AgentRow(session: session, elapsed: elapsed)
                             }
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(session.spokenStatus), \(ActivityFormat.spoken(elapsed))")
+                        .accessibilityLabel("\(session.spokenStatus)\(session.currentTitle.map { ", step: \($0)" } ?? ""), \(ActivityFormat.spoken(elapsed))")
                     }
                 }
                 .buttonStyle(RowButtonStyle())
@@ -108,7 +108,7 @@ private struct AgentRow: View {
                 Text(session.project)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.ink)
-                ActivityText(session: session, size: 11)
+                RowStatus(session: session)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -128,6 +128,7 @@ private struct AgentRow: View {
                     .foregroundStyle(.ink.opacity(0.55))
             }
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .frame(width: 50, alignment: .trailing)
         }
     }
@@ -136,16 +137,30 @@ private struct AgentRow: View {
 private struct AgentHero: View {
     let session: AgentSession
     let elapsed: TimeInterval
+    /// There is no room for it below a real notch.
+    let showsNextStep: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 9) {
             HStack(spacing: 12) {
                 AgentBadge(session: session, size: 40, lineWidth: 3.5)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.project)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.ink)
-                    ActivityText(session: session, size: 12)
+                    if session.phase == .needsInput {
+                        Text("Needs you")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 7)
+                            .frame(height: 16)
+                            .background(ActivityColor.amber, in: .capsule)
+                    } else {
+                        Text(session.activity ?? "Working")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.ink.opacity(0.55))
+                            .frame(height: 16)
+                    }
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
@@ -160,6 +175,15 @@ private struct AgentHero: View {
                 .lineLimit(1)
                 .fixedSize()
             }
+            if session.showsSteps {
+                // Both lines are there from the first step to the last, so nothing moves in between.
+                VStack(alignment: .leading, spacing: 2) {
+                    StepLine(label: "Now", title: session.currentStep == nil ? "Finishing up" : session.currentTitle ?? session.activity ?? "Working", size: 13, opacity: 1)
+                    if showsNextStep {
+                        StepLine(label: "Next", title: session.nextStep == nil ? "Nothing more" : session.nextTitle ?? "Another step", size: 12, opacity: 0.55)
+                    }
+                }
+            }
             if let progress = session.progress {
                 HStack(spacing: 10) {
                     PlanBar(session: session, progress: progress)
@@ -170,15 +194,49 @@ private struct AgentHero: View {
     }
 }
 
-private struct ActivityText: View {
-    let session: AgentSession
+private extension AgentSession {
+    var currentTitle: String? { currentStep.flatMap { $0.title.isEmpty ? nil : $0.title } }
+    var nextTitle: String? { nextStep.flatMap { $0.title.isEmpty ? nil : $0.title } }
+    /// Not when the transcript does not tell the titles.
+    var showsSteps: Bool { steps.contains { !$0.title.isEmpty } }
+}
+
+private struct StepLine: View {
+    let label: String
+    let title: String
     let size: CGFloat
+    let opacity: Double
 
     var body: some View {
-        let needsInput = session.phase == .needsInput
-        Text(needsInput ? "Needs you" : session.activity ?? "Working")
-            .font(.system(size: size, weight: .medium))
-            .foregroundStyle(needsInput ? ActivityColor.amberText : .ink.opacity(0.55))
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.ink.opacity(0.45))
+                .frame(width: 26, alignment: .leading)
+            Text(title)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(.ink.opacity(opacity))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .lineLimit(1)
+    }
+}
+
+/// "Needs you" comes first, so that a long step never pushes it out.
+private struct RowStatus: View {
+    let session: AgentSession
+
+    var body: some View {
+        let needsYou = Text("Needs you").fontWeight(.semibold).foregroundStyle(ActivityColor.amberText)
+        Group {
+            switch (session.phase, session.currentTitle) {
+            case (.needsInput, let title?): Text("\(needsYou) · \(title)")
+            case (.needsInput, nil): needsYou
+            case (.working, let title): Text(title ?? session.activity ?? "Working")
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.ink.opacity(0.55))
     }
 }
 

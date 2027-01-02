@@ -196,7 +196,7 @@ private struct SettingsView: View {
             .disabled(!preferences.showsLockPlayer)
             Divider()
             Toggle(isOn: $preferences.showsLockWidgets) {
-                RowTitle("Widgets", "Weather, battery, and timers under the clock.")
+                RowTitle("Widgets", "Weather, battery, timers, and coding assistants under the clock.")
             }
         }
     }
