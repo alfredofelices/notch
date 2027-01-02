@@ -23,13 +23,13 @@ import Testing
         for up in [SystemKey.Key.volumeUp, .brightnessUp] {
             #expect(up.level(from: 0.5, fine: fine) == 0.5 + step)
             #expect(up.level(from: Float(0.5).nextDown, fine: fine) == 0.5 + step)
-            #expect(up.level(from: 0.499, fine: fine) == 0.5)
+            #expect(up.level(from: 0.5 - step / 2, fine: fine) == 0.5)
             #expect(up.level(from: 1, fine: fine) == 1)
         }
         for down in [SystemKey.Key.volumeDown, .brightnessDown] {
             #expect(down.level(from: 0.5, fine: fine) == 0.5 - step)
             #expect(down.level(from: Float(0.5).nextUp, fine: fine) == 0.5 - step)
-            #expect(down.level(from: 0.501, fine: fine) == 0.5)
+            #expect(down.level(from: 0.5 + step / 2, fine: fine) == 0.5)
             #expect(down.level(from: 0, fine: fine) == 0)
         }
     }
