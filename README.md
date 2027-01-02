@@ -19,10 +19,12 @@
 
 - **Music.** Shows what is playing in any app, with artwork, a scrubber and controls.
 - **Live activities.** Timers from the Clock app, and the progress of Claude Code and Codex. Extra activities become small balls beside the island.
-- **Notices.** Charging, low battery, headphones, volume and brightness.
+- **Files.** Drag files to the island to keep them at hand, then drag them out anywhere, or send them with AirDrop.
+- **Voice recorder.** One click to record a note. Play it, or drag it into another app.
+- **Notices.** Charging, low battery, headphones, volume and brightness. They can replace the display macOS shows for the last two.
 - **Token usage.** What Claude Code and Codex wrote and read today, and a chart of the week.
 - **This Mac.** Processor, memory and disk at a glance.
-- **Lock screen.** A player with large artwork and synced lyrics, plus weather, battery and timer widgets.
+- **Lock screen.** A player with large artwork and synced lyrics, plus widgets for weather, battery, timers and working coding assistants.
 - **Your look.** Dark, Light, Glass or Clear Glass, with rounded screen corners and haptics if you want them.
 - **Light on your Mac.** Written in Swift, and it only works when something changes: close to 0% CPU when idle.
 
@@ -44,19 +46,27 @@ xattr -dr com.apple.quarantine /Applications/Notch.app
 
 Releases are built from this source by [GitHub Actions](.github/workflows/release.yml), and each comes with a SHA-256 checksum. You can also [build it yourself](#build-it-yourself).
 
-**To uninstall,** turn off Launch at Login, quit Notch from its menu bar icon, and move it to the Trash. `defaults delete io.github.alfredofelices.notch` removes its settings.
+**To uninstall,** turn off Launch at Login, quit Notch from its menu bar icon, and move it to the Trash. `defaults delete io.github.alfredofelices.notch` removes its settings. Your recordings stay in your Music folder.
 
 ## Use it
 
 - **Point** at the island, or click it, to open it.
-- **Swipe** with two fingers to change page.
+- **Swipe** with two fingers on the open island to change page, or on the closed one to change song.
+- **Drag files** to the island, and drop them on Keep or AirDrop. Drag a tile to take one file out, or the file count to take them all. Double-click opens a file.
 - **Click a ball** to open that activity.
 - **Lock screen:** click the artwork for the large player, then the speech bubble for lyrics.
 - Settings are in the menu bar icon.
 
 ## Privacy
 
-No account, analytics or permission prompts. Notch contacts two services, and only for these features:
+No account or analytics. Everything works without granting a permission, except two features that ask when you first use them:
+
+| Permission | For | What Notch does with it |
+|---|---|---|
+| Microphone | The voice recorder | Uses it only while you record. Recordings stay in `Music/Notch Recordings` |
+| Accessibility | Hiding the macOS volume and brightness display, off by default | Receives the keys for volume, brightness and media, and no others |
+
+Notch contacts two services, and only for these features:
 
 | Service | When | What is sent |
 |---|---|---|
@@ -66,6 +76,10 @@ No account, analytics or permission prompts. Notch contacts two services, and on
 Lyrics are on by default. Turn them off in **Settings → Lock Screen**. Notch never reads your location.
 
 For coding assistants and token usage, Notch reads the session files that Claude Code and Codex keep in your home folder. It never changes them or sends them anywhere. Turn either off in **Settings → Activities**.
+
+The plan of a coding assistant is shown only in the open island. The lock screen shows how far it is, never the project or the steps.
+
+Files in the island are references: the originals stay where they are, and removing one from the island does not delete it. Only files without a lasting place, such as the preview of a new screenshot or a photo dragged from a browser, are copied to `~/Library/Application Support/Notch`.
 
 While your Mac is locked, anyone in front of it can see and control your music. Turn that off in **Settings → Lock Screen**.
 
