@@ -90,17 +90,23 @@ public struct AgentRequest: Equatable, Identifiable, Sendable {
         case "AskUserQuestion": return questions(input)
         // Approving a plan also chooses how to go on, which only the assistant can ask.
         case "ExitPlanMode", "EnterPlanMode": return nil
-        case "Bash": return text("command").map { .permission(.init(action: "Run a command", text: $0)) }
+        case "Bash":
+            guard let command = text("command") else { return nil }
+            // Anything else it asks for, such as leaving the sandbox, must be in sight too.
+            let harmless: Set = ["command", "description", "timeout", "run_in_background"]
+            let rest = input.filter { !harmless.contains($0.key) && ($0.value as? Bool) != false && !($0.value is NSNull) }
+            let extra = rest.isEmpty ? "" : "\n" + visible(encode(rest).map { String(decoding: $0, as: UTF8.self) } ?? "")
+            return .permission(.init(action: "Run a command", text: command + extra))
         // Codex sends the whole patch. Its files tell enough, as for the edits of Claude Code.
         case "apply_patch":
             let files = ((input["command"] ?? input["input"]) as? String ?? "").split(separator: "\n").compactMap { line in
                 ["Add", "Update", "Delete"].first { line.hasPrefix("*** \($0) File: ") }
                     .map { "\($0) \(line.dropFirst("*** \($0) File: ".count))" }
             }
-            return files.isEmpty ? nil : .permission(.init(action: "Edit files", text: visible(files.joined(separator: "\n"))))
+            return files.isEmpty ? nil : .permission(.init(action: "Edit files", text: visible(files.joined(separator: "\n")) + unseen))
         case "Edit", "MultiEdit", "NotebookEdit":
-            return (text("file_path") ?? text("notebook_path")).map { .permission(.init(action: "Edit a file", text: $0)) }
-        case "Write": return text("file_path").map { .permission(.init(action: "Write a file", text: $0)) }
+            return (text("file_path") ?? text("notebook_path")).map { .permission(.init(action: "Edit a file", text: $0 + unseen)) }
+        case "Write": return text("file_path").map { .permission(.init(action: "Write a file", text: $0 + unseen)) }
         case "Read": return text("file_path").map { .permission(.init(action: "Read a file", text: $0)) }
         case "WebFetch": return text("url").map { .permission(.init(action: "Open a web page", text: $0)) }
         case "WebSearch": return text("query").map { .permission(.init(action: "Search the web", text: $0)) }
@@ -109,6 +115,9 @@ public struct AgentRequest: Equatable, Identifiable, Sendable {
             return .permission(.init(action: "Use a tool", text: visible("\(tool) \(String(decoding: data, as: UTF8.self))")))
         }
     }
+
+    /// A change rarely fits, so the user is told that the island does not show it.
+    private static let unseen = "\n(changes not shown)"
 
     private static func questions(_ input: Record) -> Content? {
         guard let list = input["questions"] as? [Record], !list.isEmpty else { return nil }

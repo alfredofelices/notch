@@ -57,6 +57,15 @@ private func question(_ text: String, _ labels: [String], multi: Bool = false) -
 
 @Test func patchesNameTheirFiles() throws {
     let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-x\n+y\n*** Delete File: b c.txt\n*** End Patch"
-    #expect(try request("apply_patch", ["command": patch])?.content == .permission(.init(action: "Edit files", text: "Update a.swift\nDelete b c.txt")))
+    #expect(try request("apply_patch", ["command": patch])?.content == .permission(.init(action: "Edit files", text: "Update a.swift\nDelete b c.txt\n(changes not shown)")))
     #expect(try request("apply_patch", ["command": "nonsense"]) == nil)
+}
+
+@Test func nothingIsAllowedUnseen() throws {
+    let free = try #require(try request("Bash", ["command": "ls", "description": "List", "dangerouslyDisableSandbox": true]))
+    #expect(free.content == .permission(.init(action: "Run a command", text: "ls\n{\"dangerouslyDisableSandbox\":true}")))
+    let plain = try #require(try request("Bash", ["command": "ls", "dangerouslyDisableSandbox": false, "timeout": 5]))
+    #expect(plain.content == .permission(.init(action: "Run a command", text: "ls")))
+    let edit = try #require(try request("Edit", ["file_path": "/a/b.swift", "old_string": "x", "new_string": "y"]))
+    #expect(edit.content == .permission(.init(action: "Edit a file", text: "/a/b.swift\n(changes not shown)")))
 }
