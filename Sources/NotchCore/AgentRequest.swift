@@ -91,6 +91,13 @@ public struct AgentRequest: Equatable, Identifiable, Sendable {
         // Approving a plan also chooses how to go on, which only the assistant can ask.
         case "ExitPlanMode", "EnterPlanMode": return nil
         case "Bash": return text("command").map { .permission(.init(action: "Run a command", text: $0)) }
+        // Codex sends the whole patch. Its files tell enough, as for the edits of Claude Code.
+        case "apply_patch":
+            let files = ((input["command"] ?? input["input"]) as? String ?? "").split(separator: "\n").compactMap { line in
+                ["Add", "Update", "Delete"].first { line.hasPrefix("*** \($0) File: ") }
+                    .map { "\($0) \(line.dropFirst("*** \($0) File: ".count))" }
+            }
+            return files.isEmpty ? nil : .permission(.init(action: "Edit files", text: visible(files.joined(separator: "\n"))))
         case "Edit", "MultiEdit", "NotebookEdit":
             return (text("file_path") ?? text("notebook_path")).map { .permission(.init(action: "Edit a file", text: $0)) }
         case "Write": return text("file_path").map { .permission(.init(action: "Write a file", text: $0)) }

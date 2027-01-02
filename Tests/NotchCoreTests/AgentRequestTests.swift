@@ -54,3 +54,9 @@ private func question(_ text: String, _ labels: [String], multi: Bool = false) -
     #expect(try request("Bash", ["command": "ls"], event: "PreToolUse") == nil)
     #expect(AgentRequest(hook: Data("nonsense".utf8), kind: .claudeCode) == nil)
 }
+
+@Test func patchesNameTheirFiles() throws {
+    let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-x\n+y\n*** Delete File: b c.txt\n*** End Patch"
+    #expect(try request("apply_patch", ["command": patch])?.content == .permission(.init(action: "Edit files", text: "Update a.swift\nDelete b c.txt")))
+    #expect(try request("apply_patch", ["command": "nonsense"]) == nil)
+}
