@@ -164,7 +164,13 @@ private struct SettingsView: View {
         }
     }
 
-    private static let answering = "Allow, deny or choose an option. Adds a hook to Claude Code’s settings file, and removes it when turned off."
+    private var answering: String {
+        if preferences.answersAgents, let problem = requests.problem { return problem }
+        if preferences.answersAgents, requests.awaitsCodexTrust {
+            return "Claude Code is ready. For Codex, run codex in Terminal, type /hooks and trust the hook of Notch."
+        }
+        return "Opens when an assistant asks, to allow, deny or choose. Adds a hook to the settings of Claude Code and Codex."
+    }
 
     private var activities: some View {
         SettingsCard {
@@ -175,7 +181,7 @@ private struct SettingsView: View {
             }
             Divider()
             Toggle(isOn: $preferences.answersAgents) {
-                RowTitle("Answer Claude Code in the island", preferences.answersAgents ? requests.problem ?? Self.answering : Self.answering)
+                RowTitle("Answer in the island", answering)
             }
             .disabled(!preferences.showsAgents)
             Divider()

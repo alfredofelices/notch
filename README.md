@@ -18,9 +18,10 @@
 ## What it does
 
 - **Music.** Shows what is playing in any app, with artwork, a scrubber and controls.
-- **Live activities.** Timers from the Clock app, and the progress of Claude Code and Codex. Extra activities become small balls beside the island.
+- **Live activities.** Timers from the Clock app, and the progress of Claude Code and Codex, with the steps of their plan. Extra activities become small balls beside the island.
 - **Files.** Drag files to the island to keep them at hand, then drag them out anywhere, or send them with AirDrop.
 - **Voice recorder.** One click to record a note. Play it, or drag it into another app.
+- **Answer your assistants.** When Claude Code or Codex asks for permission, the island opens on any desktop: read the command, then allow or deny it. Questions of Claude Code show their options.
 - **Notices.** Charging, low battery, headphones, volume and brightness. They can replace the display macOS shows for the last two.
 - **Token usage.** What Claude Code and Codex wrote and read today, and a chart of the week.
 - **This Mac.** Processor, memory and disk at a glance.
@@ -75,7 +76,9 @@ Notch contacts two services, and only for these features:
 
 Lyrics are on by default. Turn them off in **Settings → Lock Screen**. Notch never reads your location.
 
-For coding assistants and token usage, Notch reads the session files that Claude Code and Codex keep in your home folder. It never changes them or sends them anywhere. Turn either off in **Settings → Activities**.
+**Answering coding assistants** is off until you turn it on in **Settings → Activities**. Notch then adds one hook to `~/.claude/settings.json` and `~/.codex/hooks.json`, after saving a copy, and removes it when you turn it off. Requests travel only between the assistant and Notch on this Mac, through a socket that other users cannot open. They are not stored. Notch never allows anything by itself: it offers Allow only when the whole command fits on screen. The first answer counts, so you can always answer in Claude Code instead. Codex shows its own dialog after 30 seconds without an answer in Notch, and runs the hook only after you trust it: run `codex` in Terminal and type `/hooks`.
+
+For coding assistants and token usage, Notch reads the session files that Claude Code and Codex keep in your home folder. It never changes those files or sends them anywhere. Turn either off in **Settings → Activities**.
 
 The plan of a coding assistant is shown only in the open island. The lock screen shows how far it is, never the project or the steps.
 
@@ -91,7 +94,7 @@ While your Mac is locked, anyone in front of it can see and control your music. 
 - Token usage counts what is in the files on this Mac. The limits of your plan are not in them.
 - On a display without a notch, the island can cover the menus of an app that has many. Choose its width in **Settings → Appearance**.
 - macOS may forget the Accessibility and microphone permissions when you update Notch, because it is not notarized. If a feature stops, remove Notch from that list in System Settings and allow it again.
-- Codex does not say when it is waiting for you, so only Claude Code shows that.
+- Codex tells when it is waiting for you only if you turned on answering in the island.
 
 ## Build it yourself
 
