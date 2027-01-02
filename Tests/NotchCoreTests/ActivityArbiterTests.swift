@@ -44,3 +44,8 @@ private func agent(_ id: String, _ phase: AgentSession.Phase, since: TimeInterva
     #expect(ActivityArbiter.ranking(hasMusic: false, timers: [timer("a", .finished(at: now))], agents: [], isRecording: true)
         == [.timer, .recording])
 }
+
+@Test func requestsWaitOnlyForARingingTimer() {
+    #expect(ActivityArbiter.ranking(hasMusic: true, timers: [timer("a", .finished(at: now))], agents: [], isRecording: true, hasRequest: true)
+        == [.timer, .request, .recording, .music])
+}

@@ -25,7 +25,7 @@ import NotchCore
             panel.isReleasedWhenClosed = false
             panel.delegate = self
             let host = NSHostingView(rootView: SettingsView(
-                preferences: system.preferences, weather: system.weather, keys: system.keys, showWelcome: showWelcome
+                preferences: system.preferences, weather: system.weather, keys: system.keys, requests: system.requests, showWelcome: showWelcome
             ))
             host.sizingOptions = []
             host.safeAreaRegions = []
@@ -65,6 +65,7 @@ private struct SettingsView: View {
     @Bindable var preferences: Preferences
     let weather: WeatherService
     let keys: SystemKeyInterceptor
+    let requests: AgentRequestService
     let showWelcome: () -> Void
     @State private var page: Page = .general
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -97,16 +98,14 @@ private struct SettingsView: View {
                 Text(page.rawValue)
                     .font(.system(size: 25, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
-                switch page {
-                case .general: GeneralSettings(preferences: preferences, showWelcome: showWelcome)
-                case .appearance: AppearanceSettings(preferences: preferences)
-                case .behaviour: behaviour
-                case .activities: activities
-                case .notices: notices
-                case .lockScreen: lockScreen
-                case .weather: WeatherSettings(weather: weather)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) { content }
+                        .padding(.horizontal, 28)
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, -28)
             }
             .padding(.horizontal, 28)
             .padding(.top, 36)
@@ -114,6 +113,18 @@ private struct SettingsView: View {
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .toggleStyle(SettingsSwitch())
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .general: GeneralSettings(preferences: preferences, showWelcome: showWelcome)
+        case .appearance: AppearanceSettings(preferences: preferences)
+        case .behaviour: behaviour
+        case .activities: activities
+        case .notices: notices
+        case .lockScreen: lockScreen
+        case .weather: WeatherSettings(weather: weather)
+        }
     }
 
     private var behaviour: some View {
@@ -153,6 +164,8 @@ private struct SettingsView: View {
         }
     }
 
+    private static let answering = "Allow, deny or choose an option. Adds a hook to Claude Code’s settings file, and removes it when turned off."
+
     private var activities: some View {
         SettingsCard {
             Toggle("Clock timers", isOn: $preferences.showsTimers)
@@ -160,6 +173,11 @@ private struct SettingsView: View {
             Toggle(isOn: $preferences.showsAgents) {
                 RowTitle("Coding assistants", "Reads Claude Code’s and Codex’s own files on this Mac. Never changes or sends them.")
             }
+            Divider()
+            Toggle(isOn: $preferences.answersAgents) {
+                RowTitle("Answer Claude Code in the island", preferences.answersAgents ? requests.problem ?? Self.answering : Self.answering)
+            }
+            .disabled(!preferences.showsAgents)
             Divider()
             Toggle(isOn: $preferences.showsBalls) {
                 RowTitle("Balls beside the island", "Show extra activities when more than one is running.")

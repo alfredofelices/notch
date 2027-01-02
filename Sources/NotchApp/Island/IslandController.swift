@@ -204,22 +204,26 @@ import SwiftUI
     /// Observation reports only the next change, and before it happens, so read again on the next turn.
     private func observe() {
         guard !isClosed else { return }
-        let (notice, timer, agent, recordingSince, _) = withObservationTracking {
+        let (notice, timer, agent, recordingSince, request, _) = withObservationTracking {
             (system.notices.current, system.timers.timers.first, ActivityArbiter.leading(system.agents.sessions),
-             system.recorder.startedAt, (system.preferences.showsBalls, music.isShown))
+             system.recorder.startedAt, system.requests.requests.first, (system.preferences.showsBalls, music.isShown))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
         if let notice { model.notice = notice }
         if let timer, timer != model.timer { model.timer = timer }
         if let agent, agent != model.agent { model.agent = agent }
+        if let request, request != model.request { model.request = request }
         if let recordingSince { model.recordingSince = recordingSince }
         updatePresentation()
     }
 
     private var ranking: [LiveActivity] {
-        ActivityArbiter.ranking(hasMusic: music.isShown, timers: system.timers.timers, agents: system.agents.sessions,
-                                 isRecording: system.recorder.isRecording)
+        // A session that asks is shown once, as its request.
+        let asking = Set(system.requests.requests.map(\.sessionID))
+        return ActivityArbiter.ranking(
+            hasMusic: music.isShown, timers: system.timers.timers, agents: system.agents.sessions.filter { !asking.contains($0.id) },
+            isRecording: system.recorder.isRecording, hasRequest: !asking.isEmpty)
     }
 
     private var fallbackPage: IslandPage {

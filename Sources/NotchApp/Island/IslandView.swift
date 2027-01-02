@@ -81,6 +81,12 @@ struct IslandView: View {
                     .frame(width: geometry.wideCompactSize.width, height: geometry.wideCompactSize.height)
                     .transition(.opacity)
             }
+        case .compact(.request):
+            if let request = model.request {
+                CompactRequestView(request: request, wingWidth: IslandGeometry.wideWingWidth)
+                    .frame(width: geometry.wideCompactSize.width, height: geometry.wideCompactSize.height)
+                    .transition(.opacity)
+            }
         case .compact(.recording):
             if let since = model.recordingSince {
                 CompactRecordingView(startedAt: since, wingWidth: IslandGeometry.wideWingWidth)
@@ -126,6 +132,7 @@ struct IslandView: View {
         case .music: MusicBall(source: source, size: size)
         case .timer: if let timer = model.timer { TimerBall(timer: timer, size: size) }
         case .agent: if let agent = model.agent { AgentBall(session: agent, count: system.agents.sessions.count, size: size) }
+        case .request: if let request = model.request { RequestBall(request: request, count: system.requests.requests.count, size: size) }
         case .recording: RecordingDot().frame(width: size * 0.4, height: size * 0.4).accessibilityLabel("Recording")
         }
     }
@@ -166,6 +173,9 @@ struct IslandView: View {
 
     @ViewBuilder private func page(_ page: IslandPage) -> some View {
         switch page {
+        case .requests:
+            RequestPageView(requests: system.requests.requests, topInset: topInset,
+                            answer: { system.requests.answer($0, with: $1) }, leave: { system.requests.leave($0) })
         case .player: player
         case .timers: TimerPageView(timers: system.timers.timers, topInset: topInset) { Self.openClock() }
         case .agents: AgentPageView(sessions: system.agents.sessions, topInset: topInset) { system.agents.openHost(of: $0) }
@@ -252,6 +262,7 @@ private struct PageDots: View {
 
     private func dot(_ target: IslandPage) -> some View {
         let label = switch target {
+        case .requests: "Waiting for your answer"
         case .player: "Player"
         case .timers: "Timers"
         case .agents: "Coding assistants"

@@ -20,7 +20,7 @@ enum IslandPresentation: Hashable {
 
 /// The pages of the expanded island, in swipe order.
 enum IslandPage: Hashable {
-    case player, timers, agents, tray, recorder, usage, mac, status
+    case requests, player, timers, agents, tray, recorder, usage, mac, status
 
     init(_ activity: LiveActivity) {
         self = switch activity {
@@ -28,12 +28,14 @@ enum IslandPage: Hashable {
         case .timer: .timers
         case .agent: .agents
         case .recording: .recorder
+        case .request: .requests
         }
     }
 
     /// The pages that have something to show. Never empty.
     @MainActor static func available(source: any NowPlayingSource, system: SystemServices, isDropTarget: Bool) -> [IslandPage] {
         var pages: [IslandPage] = []
+        if !system.requests.requests.isEmpty { pages.append(.requests) }
         if source.track != nil || source.health == .unavailable { pages.append(.player) }
         if !system.timers.timers.isEmpty { pages.append(.timers) }
         if !system.agents.sessions.isEmpty { pages.append(.agents) }
@@ -61,6 +63,7 @@ struct DropTargets: Equatable {
     var timer: ClockTimer?
     var agent: AgentSession?
     var recordingSince: Date?
+    var request: AgentRequest?
     /// Files are being dragged to the island, or just were.
     var isDropTarget = false
     /// Where files would go if they were dropped now. `nil` when none are over the island.
