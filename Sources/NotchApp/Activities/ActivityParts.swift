@@ -156,6 +156,7 @@ struct AgentBadge: View {
     var lineWidth: CGFloat = 2
     /// Shown beside the mark when above 1.
     var count = 1
+    var isPulsing = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -175,7 +176,7 @@ struct AgentBadge: View {
                          motion: reduceMotion ? .none : .eased)
             }
             HStack(spacing: size * 0.05) {
-                AgentMark(kind: session.kind, color: needsInput ? .black : nil, isPulsing: !needsInput)
+                AgentMark(kind: session.kind, color: needsInput ? .black : nil, isPulsing: isPulsing && !needsInput)
                     .frame(width: markSize, height: markSize)
                 if count > 1 {
                     Text(count > 9 ? "9+" : "\(count)")

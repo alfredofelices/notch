@@ -117,10 +117,11 @@ struct MusicBall: View {
 }
 
 extension AgentSession {
+    /// Read out for the closed island too, so it never names a step.
     var spokenStatus: String {
         let name = "\(kind.name) in \(project)"
-        if phase == .needsInput { return "\(name) needs you" }
         let plan = progress.map { ", \($0.done) of \($0.total) steps done" } ?? ""
+        if phase == .needsInput { return "\(name) needs you\(plan)" }
         return "\(name), \(activity ?? "Working")\(plan), \(ActivityFormat.tokens(tokens)) tokens"
     }
 }

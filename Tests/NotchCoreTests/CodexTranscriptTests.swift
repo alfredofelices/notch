@@ -53,4 +53,47 @@ struct CodexTranscriptTests {
         parser.feed(Data([10]))
         #expect(parser.session?.id == "test")
     }
+
+    private func call(_ name: String, _ key: String, _ value: String) throws -> Data {
+        let type = key == "input" ? "custom_tool_call" : "function_call"
+        return try JSONSerialization.data(withJSONObject: [
+            "type": "response_item", "payload": ["type": type, "name": name, key: value]]) + Data("\n".utf8)
+    }
+
+    @Test func planSteps() throws {
+        let parser = CodexTranscript(fallbackID: "test")
+        parser.feed(Data((start + "\n").utf8))
+        parser.feed(try call("update_plan", "arguments", #"{"plan":[{"step":"One","status":"completed"},{"step":"Two\n lines","status":"in_progress"},{"step":3,"status":"odd"}]}"#))
+        let steps: [AgentSession.Step] = [
+            .init(title: "One", state: .done), .init(title: "Two lines", state: .inProgress), .init(title: "", state: .pending)]
+        #expect(parser.session?.steps == steps)
+        for broken in ["{", "[]", #"{"plan":"x"}"#, #"{"plan":[1]}"#] {
+            parser.feed(try call("update_plan", "arguments", broken))
+            #expect(parser.session?.steps == steps)
+        }
+        parser.feed(try call("update_plan", "arguments", #"{"plan":[]}"#))
+        #expect(parser.session?.steps.isEmpty == true)
+        #expect(parser.session?.progress == nil)
+    }
+
+    @Test func planStepsInAScript() throws {
+        let parser = CodexTranscript(fallbackID: "test")
+        parser.feed(Data((start + "\n").utf8))
+        parser.feed(try call("exec", "input", #"""
+            const r = await tools.update_plan({explanation: "step: 'no', [a]", plan: [
+              {step: "Say \"hi\" [x]", status: "completed"}, {"status": "in_progress", "step": 'It\'s {two}'},
+              {step: `Three
+                lines`, status: `pending`},
+            ]});
+            text({step: "no", status: "pending"});
+            """#))
+        let steps: [AgentSession.Step] = [
+            .init(title: #"Say "hi" [x]"#, state: .done), .init(title: "It's {two}", state: .inProgress), .init(title: "Three lines", state: .pending)]
+        #expect(parser.session?.steps == steps)
+        #expect(parser.session?.activity == "Planning")
+        for other in ["tools.update_plan({plan})", "tools.update_plan(", #"tools.x({plan: [{step: "no", status: "pending"}]})"#] {
+            parser.feed(try call("exec", "input", other))
+            #expect(parser.session?.steps == steps)
+        }
+    }
 }
