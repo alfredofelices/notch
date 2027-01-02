@@ -140,7 +140,7 @@ struct IslandView: View {
     private var topInset: CGFloat { geometry.hasPhysicalNotch ? geometry.idleSize.height : 0 }
 
     private var expanded: some View {
-        let pages = IslandPage.available(source: source, system: system, isDropTarget: model.isDropTarget)
+        let pages = IslandPage.available(source: source, system: system, kept: model.keptPages)
         let current = pages.contains(model.page) ? model.page : pages[0]
         let size = IslandGeometry.expandedSize
         return Group {

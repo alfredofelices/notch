@@ -7,12 +7,16 @@ public enum IslandEvent: Equatable, Sendable {
     /// Two fingers rest on the closed island. It must not open under them.
     case swipeBegan
     case swipeEnded(changedSong: Bool)
+    /// A coding assistant waits for an answer. The island opens by itself.
+    case requestArrived
+    /// What the island was open for is done, so it closes even under the pointer.
+    case requestsAnswered
     case interactionBegan
     case interactionEnded(pointerInside: Bool)
 }
 
 public enum IslandEffect: Equatable, Sendable {
-    case none, startHoverTimer, startCollapseTimer, startGraceTimer, cancelTimers
+    case none, startHoverTimer, startCollapseTimer, startGraceTimer, startRequestTimer, cancelTimers
 }
 
 /// Decides when the island opens and closes. The caller owns the timers and runs the returned effect.
@@ -26,6 +30,9 @@ public struct IslandState: Equatable, Sendable {
     public static let collapseDelay: TimeInterval = 0.25
     /// Time to reach an island that opened away from the pointer.
     public static let graceDelay: TimeInterval = 3
+
+    /// Time to notice a request and read it. It then stays in the closed island.
+    public static let requestDelay: TimeInterval = 12
 
     public private(set) var phase: Phase = .closed
     public private(set) var isInteracting = false
@@ -66,6 +73,13 @@ public struct IslandState: Equatable, Sendable {
         case (.ballClicked, .closed), (.ballClicked, .hovering), (.ballClicked, .held):
             phase = .collapsing
             return .startGraceTimer
+        case (.requestArrived, .closed), (.requestArrived, .hovering), (.requestArrived, .held), (.requestArrived, .collapsing):
+            phase = .collapsing
+            return .startRequestTimer
+        case (.requestsAnswered, .expanded), (.requestsAnswered, .collapsing):
+            phase = .closed
+            isInteracting = false
+            return .cancelTimers
         case (.interactionBegan, .expanded):
             isInteracting = true
             return .none

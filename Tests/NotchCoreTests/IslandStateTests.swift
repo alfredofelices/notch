@@ -137,3 +137,17 @@ import Testing
     #expect(state.handle(.clicked) == .cancelTimers)
     #expect(state.isExpanded)
 }
+
+@Test func requestsOpenTheIslandForAWhile() {
+    var state = IslandState()
+    #expect(state.handle(.requestArrived) == .startRequestTimer)
+    #expect(state.isExpanded)
+    _ = state.handle(.collapseElapsed)
+    #expect(!state.isExpanded)
+    // Pointing at it keeps it open, and the answer closes it under the pointer.
+    _ = state.handle(.requestArrived)
+    #expect(state.handle(.pointerEntered) == .cancelTimers)
+    #expect(state.handle(.requestArrived) == .none)
+    #expect(state.handle(.requestsAnswered) == .cancelTimers)
+    #expect(state.phase == .closed)
+}

@@ -33,13 +33,13 @@ enum IslandPage: Hashable {
     }
 
     /// The pages that have something to show. Never empty.
-    @MainActor static func available(source: any NowPlayingSource, system: SystemServices, isDropTarget: Bool) -> [IslandPage] {
+    @MainActor static func available(source: any NowPlayingSource, system: SystemServices, kept: Set<IslandPage>) -> [IslandPage] {
         var pages: [IslandPage] = []
-        if !system.requests.requests.isEmpty { pages.append(.requests) }
+        if kept.contains(.requests) || !system.requests.requests.isEmpty { pages.append(.requests) }
         if source.track != nil || source.health == .unavailable { pages.append(.player) }
         if !system.timers.timers.isEmpty { pages.append(.timers) }
         if !system.agents.sessions.isEmpty { pages.append(.agents) }
-        if isDropTarget || system.preferences.showsTray && !system.tray.list.items.isEmpty { pages.append(.tray) }
+        if kept.contains(.tray) || system.preferences.showsTray && !system.tray.list.items.isEmpty { pages.append(.tray) }
         // Never hidden while the microphone is on.
         if system.preferences.showsRecorder || system.recorder.isRecording { pages.append(.recorder) }
         if system.preferences.showsUsage, system.usage.isAvailable { pages.append(.usage) }
@@ -64,8 +64,9 @@ struct DropTargets: Equatable {
     var agent: AgentSession?
     var recordingSince: Date?
     var request: AgentRequest?
-    /// Files are being dragged to the island, or just were.
-    var isDropTarget = false
+    /// Pages that stay until the island closes, although they may have nothing left to show:
+    /// the tray while files are dragged to it, and a request that was just answered.
+    var keptPages: Set<IslandPage> = []
     /// Where files would go if they were dropped now. `nil` when none are over the island.
     var drop: DropTargets?
     /// Beside the closed island: the first on the right, the second on the left.
