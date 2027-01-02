@@ -4,7 +4,7 @@ import AppKit
     private let source: any NowPlayingSource = NowPlayingService()
     private let system = SystemServices()
     private lazy var welcome = WelcomeWindow(preferences: system.preferences)
-    private lazy var settings = SettingsWindow(preferences: system.preferences, weather: system.weather) { [weak self] in self?.welcome.show() }
+    private lazy var settings = SettingsWindow(system: system) { [weak self] in self?.welcome.show() }
     private var statusItem: StatusItem?
     private var displays: DisplayManager?
     private var lockScreen: LockScreenController?

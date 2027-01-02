@@ -4,13 +4,11 @@ import NotchCore
 /// The settings window. One at most; showing it again brings it to the front.
 @MainActor final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
-    private let preferences: Preferences
-    private let weather: WeatherService
+    private let system: SystemServices
     private let showWelcome: () -> Void
 
-    init(preferences: Preferences, weather: WeatherService, showWelcome: @escaping () -> Void) {
-        self.preferences = preferences
-        self.weather = weather
+    init(system: SystemServices, showWelcome: @escaping () -> Void) {
+        self.system = system
         self.showWelcome = showWelcome
     }
 
@@ -27,7 +25,7 @@ import NotchCore
             panel.isReleasedWhenClosed = false
             panel.delegate = self
             let host = NSHostingView(rootView: SettingsView(
-                preferences: preferences, weather: weather, showWelcome: showWelcome
+                preferences: system.preferences, weather: system.weather, keys: system.keys, showWelcome: showWelcome
             ))
             host.sizingOptions = []
             host.safeAreaRegions = []
@@ -66,6 +64,7 @@ private enum Page: String, CaseIterable {
 private struct SettingsView: View {
     @Bindable var preferences: Preferences
     let weather: WeatherService
+    let keys: SystemKeyInterceptor
     let showWelcome: () -> Void
     @State private var page: Page = .general
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -202,7 +201,7 @@ private struct SettingsView: View {
     }
 
     private var notices: some View {
-        SettingsCard {
+        SettingsCard(spacing: 10) {
             Toggle("Charging and low battery", isOn: $preferences.noticesPower)
             Divider()
             Toggle("Headphones", isOn: $preferences.noticesHeadphones)
@@ -210,6 +209,23 @@ private struct SettingsView: View {
             Toggle("Volume", isOn: $preferences.noticesVolume)
             Divider()
             Toggle("Brightness", isOn: $preferences.noticesBrightness)
+            Divider()
+            Toggle(isOn: $preferences.replacesSystemHUD) {
+                RowTitle("Hide the macOS display", "Needs Accessibility to handle volume and brightness keys.")
+            }
+            .disabled(!preferences.noticesVolume && !preferences.noticesBrightness)
+            .onChange(of: preferences.replacesSystemHUD) {
+                if preferences.replacesSystemHUD { keys.requestAccess() }
+            }
+            if preferences.replacesSystemHUD && !keys.trusted {
+                HStack {
+                    Text("Allow Notch in Accessibility.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open System Settings…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                    }
+                }
+            }
             Divider()
             Toggle(isOn: $preferences.noticesAgents) {
                 RowTitle("Coding assistants", preferences.showsAgents
@@ -279,10 +295,11 @@ private struct SettingsSwitch: ToggleStyle {
 
 struct SettingsCard<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    var spacing: CGFloat = 15
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) { content }
+        VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(scheme == .dark ? 0.06 : 0.65), in: RoundedRectangle(cornerRadius: 13))
