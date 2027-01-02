@@ -169,7 +169,7 @@ struct IslandView: View {
         case .player: player
         case .timers: TimerPageView(timers: system.timers.timers, topInset: topInset) { Self.openClock() }
         case .agents: AgentPageView(sessions: system.agents.sessions, topInset: topInset) { system.agents.openHost(of: $0) }
-        case .tray: TrayPageView(tray: system.tray, topInset: topInset)
+        case .tray: TrayPageView(tray: system.tray, drop: model.drop, topInset: topInset)
         case .recorder: recorder
         case .usage: UsagePageView(week: system.usage.week, topInset: topInset)
         case .mac: MacPageView(processor: system.mac.processor, memory: system.mac.memory, disk: system.mac.disk, topInset: topInset)

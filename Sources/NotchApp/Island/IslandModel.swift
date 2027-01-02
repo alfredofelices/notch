@@ -46,6 +46,12 @@ enum IslandPage: Hashable {
     }
 }
 
+struct DropTargets: Equatable {
+    /// Files that an app only promises do not exist yet, so they cannot be sent.
+    var canAirDrop: Bool
+    var isOverAirDrop: Bool
+}
+
 /// What the controller tells the view to draw.
 @MainActor @Observable final class IslandModel {
     var presentation = IslandPresentation.idle
@@ -57,6 +63,8 @@ enum IslandPage: Hashable {
     var recordingSince: Date?
     /// Files are being dragged to the island, or just were.
     var isDropTarget = false
+    /// Where files would go if they were dropped now. `nil` when none are over the island.
+    var drop: DropTargets?
     /// Beside the closed island: the first on the right, the second on the left.
     var balls: [LiveActivity] = []
     var page = IslandPage.player

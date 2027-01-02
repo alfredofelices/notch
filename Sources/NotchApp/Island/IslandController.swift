@@ -31,8 +31,15 @@ import SwiftUI
         host.onPointerMoved = { [weak pointer] in pointer?.evaluate() }
         host.onSwipe = { [weak self] in self?.swipe($0) }
         host.onSwipeTouch = { [weak self] in self?.send($0) }
-        host.onFilesOver = { [weak self] in self?.filesOver() ?? false }
-        host.onFilesDropped = { [tray = system.tray] in tray.receive($0) }
+        host.onFilesOver = { [weak self] in self?.filesOver(at: $0, $1) ?? false }
+        host.onFilesGone = { [weak self] in self?.model.drop = nil }
+        host.onFilesDropped = { [model, tray = system.tray] pasteboard in
+            guard model.drop?.isOverAirDrop == true else { return tray.receive(pasteboard) }
+            let files = TrayService.files(in: pasteboard)
+            // On the next turn, so that the app the files come from can finish its drag.
+            Task { tray.airDrop(files) }
+            return !files.isEmpty
+        }
         panel.contentView = host
         panel.setFrame(geometry.panelFrame, display: false)
         panel.onLeftMouseDown = { [weak self] in self?.leftMouseDown(at: $0) ?? false }
@@ -179,8 +186,14 @@ import SwiftUI
         return geometry.islandRect(for: size).insetBy(dx: -24, dy: -14).contains(point) || geometry.contains(point, size: size)
     }
 
-    private func filesOver() -> Bool {
-        guard system.preferences.showsTray, state.isExpanded, pointer.isInside else { return false }
+    private func filesOver(at point: CGPoint, _ pasteboard: NSPasteboard) -> Bool {
+        guard system.preferences.showsTray, state.isExpanded, pointer.isInside else {
+            model.drop = nil
+            return false
+        }
+        let canAirDrop = pasteboard.availableType(from: [.fileURL]) != nil
+        let drop = DropTargets(canAirDrop: canAirDrop, isOverAirDrop: canAirDrop && point.x > geometry.panelFrame.midX)
+        if drop != model.drop { model.drop = drop }
         if model.page != .tray || !model.isDropTarget {
             model.isDropTarget = true
             withAnimation(IslandMotion.open) { model.page = .tray }
@@ -236,7 +249,7 @@ import SwiftUI
         withAnimation(reduceMotion ? IslandMotion.reduced : grows ? IslandMotion.open : IslandMotion.close) {
             model.presentation = next
             model.balls = balls
-            if next != .expanded { model.isDropTarget = false }
+            if next != .expanded { (model.isDropTarget, model.drop) = (false, nil) }
         }
         pointer.evaluate() // The hit area just changed under a pointer that may not move.
     }

@@ -26,8 +26,12 @@ import Observation
     /// Only looks at the kinds of data, never at the data itself.
     static func holdsFiles(_ pasteboard: NSPasteboard) -> Bool { pasteboard.availableType(from: acceptedTypes) != nil }
 
+    static func files(in pasteboard: NSPasteboard) -> [URL] {
+        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
     func receive(_ pasteboard: NSPasteboard) -> Bool {
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let urls = Self.files(in: pasteboard)
         if !urls.isEmpty {
             // Reversed, so that the first file of the group ends up first.
             for url in urls.reversed() { add(url) }

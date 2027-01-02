@@ -4,14 +4,21 @@ import SwiftUI
 /// The files kept in the island. Fills `IslandGeometry.expandedSize`; page dots cover the bottom 12 points.
 struct TrayPageView: View {
     let tray: TrayService
+    let drop: DropTargets?
     let topInset: CGFloat
 
     private static let places = 5
 
     var body: some View {
         Group {
-            if tray.list.items.isEmpty {
-                prompt
+            if let drop {
+                HStack(spacing: 8) {
+                    target("Keep", "tray.and.arrow.down", isActive: !drop.isOverAirDrop)
+                    if drop.canAirDrop { target("AirDrop", "dot.radiowaves.up.forward", isActive: drop.isOverAirDrop) }
+                }
+                .padding(.horizontal, 14)
+            } else if tray.list.items.isEmpty {
+                target("Drop files to keep them here", "tray.and.arrow.down", isActive: false).padding(.horizontal, 14)
             } else {
                 VStack(spacing: topInset > 0 ? 3 : 8) {
                     header
@@ -25,18 +32,19 @@ struct TrayPageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var prompt: some View {
+    private func target(_ title: String, _ symbol: String, isActive: Bool) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: "tray.and.arrow.down").font(.system(size: 22, weight: .medium))
-            Text("Drop files to keep them here").font(.system(size: 12, weight: .medium))
+            Image(systemName: symbol).font(.system(size: 22, weight: .medium)).frame(height: 26)
+            Text(title).font(.system(size: 12, weight: .semibold))
         }
-        .foregroundStyle(.ink.opacity(0.7))
+        .foregroundStyle(.ink.opacity(isActive ? 1 : 0.6))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.ink.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            shape.fill(.ink.opacity(isActive ? 0.16 : 0.04))
+            shape.strokeBorder(.ink.opacity(isActive ? 0.6 : 0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         }
-        .padding(.horizontal, 18)
+        .accessibilityElement(children: .combine)
     }
 
     private var header: some View {

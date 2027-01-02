@@ -54,8 +54,9 @@ final class IslandHostingView: NSHostingView<IslandView> {
     var onSwipe: ((SwipeDetector.Direction) -> Void)?
     /// Two fingers were put on the trackpad, or lifted after changing something or nothing.
     var onSwipeTouch: ((IslandEvent) -> Void)?
-    /// Files from another app are over the panel. Returns whether they may be dropped here.
-    var onFilesOver: (() -> Bool)?
+    /// Files from another app are over the panel, at a point on the screen. Returns whether they may be dropped here.
+    var onFilesOver: ((CGPoint, NSPasteboard) -> Bool)?
+    var onFilesGone: (() -> Void)?
     var onFilesDropped: ((NSPasteboard) -> Bool)?
     private var swipe = SwipeDetector()
     private var hasSwiped = false
@@ -102,11 +103,19 @@ final class IslandHostingView: NSHostingView<IslandView> {
         onPointerMoved?()
         // What was dragged out of the island has no reason to come back.
         guard sender.draggingSource == nil, TrayService.holdsFiles(sender.draggingPasteboard) else { return [] }
-        return onFilesOver?() == true ? .copy : []
+        return onFilesOver?(NSEvent.mouseLocation, sender.draggingPasteboard) == true ? .copy : []
     }
 
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) { onPointerMoved?() }
-    override func draggingEnded(_ sender: any NSDraggingInfo) { onPointerMoved?() }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onFilesGone?()
+        onPointerMoved?()
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        onFilesGone?()
+        onPointerMoved?()
+    }
+
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { true }
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool { onFilesDropped?(sender.draggingPasteboard) ?? false }
 
